@@ -124,6 +124,11 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
+                <groupId>cloud.openworkflow.sdk</groupId>
+                <artifactId>openworkflow-impl-asyncapi</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
                  <groupId>net.thisptr.jackson.jq.v2</groupId>
                 <artifactId>jackson-jq-core</artifactId>
                 <version>${version.net.thisptr}</version>
@@ -222,5 +227,6 @@
         <module>openapi-jackson</module>
         <module>a2a</module>
         <module>cron</module>
+        <module>asyncapi</module>
     </modules>
 </project>

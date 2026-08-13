@@ -15,6 +15,7 @@
  */
 package cloud.openworkflow.sdk.fluent.spec.spi;
 
+import cloud.openworkflow.sdk.fluent.spec.CallAsyncAPITaskBuilder;
 import cloud.openworkflow.sdk.fluent.spec.CallGrpcTaskBuilder;
 import cloud.openworkflow.sdk.fluent.spec.CallHttpTaskBuilder;
 import cloud.openworkflow.sdk.fluent.spec.CallOpenAPITaskBuilder;
@@ -49,5 +50,6 @@ public interface DoFluent<T>
         WaitFluent<WaitTaskBuilder, T>,
         RaiseFluent<RaiseTaskBuilder, T>,
         CallOpenAPIFluent<CallOpenAPITaskBuilder, T>,
+        CallAsyncAPIFluent<CallAsyncAPITaskBuilder, T>,
         CallGrpcFluent<CallGrpcTaskBuilder, T>,
         WorkflowFluent<WorkflowTaskBuilder, T> {}
