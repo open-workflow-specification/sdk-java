@@ -31,7 +31,7 @@ import cloud.openworkflow.sdk.api.types.Use;
 import cloud.openworkflow.sdk.api.types.UseAuthentications;
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.common.ServicePriority;
-import cloud.openworkflow.sdk.impl.auth.AuthProvider;
+import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import cloud.openworkflow.sdk.impl.expressions.ExpressionDescriptor;
 import cloud.openworkflow.sdk.impl.expressions.ExpressionFactory;
 import cloud.openworkflow.sdk.impl.expressions.ExpressionUtils;
@@ -298,7 +298,7 @@ public class WorkflowUtils {
         .findFirst();
   }
 
-  public static AuthProvider buildAuthProvider(
+  public static WorkflowAuthProvider buildAuthProvider(
       WorkflowDefinition definition, ReferenceableAuthenticationPolicy policy) {
     if (policy != null) {
       if (policy.getAuthenticationPolicyReference() != null) {
@@ -316,7 +316,7 @@ public class WorkflowUtils {
       return definition
           .application()
           .authProviderFactory()
-          .getAuth(definition, policy)
+          .authFromPolicy(definition, policy)
           .orElse(null);
     }
     return null;

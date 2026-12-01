@@ -69,6 +69,8 @@ public abstract class AbstractWorkflowModel implements WorkflowModel {
     } else if (Collection.class.isAssignableFrom(clazz)) {
       Collection<?> collection = asCollection();
       return collection.isEmpty() ? Optional.empty() : (Optional<T>) Optional.of(collection);
+    } else if (byte[].class.isAssignableFrom(clazz)) {
+      return (Optional<T>) asByteArray();
     } else if (Map.class.isAssignableFrom(clazz)) {
       return (Optional<T>) asMap();
     } else {

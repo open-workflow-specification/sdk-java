@@ -28,19 +28,16 @@ import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.ClientBuilder;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.core.Response;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 
 public class JakartaTransportFactory implements WorkflowHttpTransportFactory {
 
-  public static final String HTTP_REQUEST_DECORATOR_KEY = "HttpRequestDecorators";
+  public static final String HTTP_REQUEST_DECORATOR = "HttpRequestDecorators";
   public static final String HTTP_MODEL_CONVERTER = "httpModelConverter";
   public static final String HTTP_CLIENT_PROVIDER = "httpClientProvider";
 
   private Client client;
-  private List<JakartaHttpRequestDecorator> requestDecorators;
   private WorkflowHttpBodyConverter<Entity<?>, Response, WorkflowModel> converter;
   private WorkflowApplication app;
 
@@ -56,12 +53,6 @@ public class JakartaTransportFactory implements WorkflowHttpTransportFactory {
         app.<WorkflowHttpBodyConverter<Entity<?>, Response, WorkflowModel>>additionalObject(
                 HTTP_MODEL_CONVERTER)
             .orElseGet(() -> new JakartaWorkflowBodyConverter(app.modelFactory()));
-    requestDecorators =
-        new ArrayList<>(app.serviceLoadedClasses(JakartaHttpRequestDecorator.class));
-    requestDecorators.addAll(
-        app.<Collection<JakartaHttpRequestDecorator>>additionalObject(HTTP_REQUEST_DECORATOR_KEY)
-            .orElse(List.of()));
-    Collections.sort(requestDecorators);
   }
 
   @Override
@@ -78,6 +69,8 @@ public class JakartaTransportFactory implements WorkflowHttpTransportFactory {
         app.<WorkflowHttpBodyConverter<Entity<?>, Response, WorkflowModel>>additionalObject(
                 HTTP_MODEL_CONVERTER, workflowContext, taskContext)
             .orElse(converter),
-        requestDecorators);
+        app.<Collection<JakartaHttpRequestDecorator>>additionalObject(
+                HTTP_REQUEST_DECORATOR, workflowContext, taskContext)
+            .orElse(List.of()));
   }
 }

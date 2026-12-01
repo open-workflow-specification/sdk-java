@@ -30,7 +30,7 @@ import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
 import java.net.URI;
 import java.util.concurrent.CompletableFuture;
 
-class BearerAuthProvider implements AuthProvider {
+class BearerAuthProvider implements WorkflowAuthProvider {
 
   private WorkflowValueResolver<String> tokenFilter;
 

@@ -28,7 +28,7 @@ import java.net.URI;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-public abstract class CommonOAuthProvider implements AuthProvider {
+public abstract class CommonOAuthProvider implements WorkflowAuthProvider {
 
   private final AccessTokenProvider tokenProvider;
 

@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-class DigestAuthProvider implements AuthProvider {
+class DigestAuthProvider implements WorkflowAuthProvider {
 
   private static final String NONCE = "nonce";
   private static final String REALM = "realm";

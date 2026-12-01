@@ -18,7 +18,7 @@ package cloud.openworkflow.sdk.impl.resources;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
-import cloud.openworkflow.sdk.impl.auth.AuthProvider;
+import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -49,7 +49,7 @@ public class DefaultResourceLoader extends ResourceLoader {
     }
   }
 
-  protected ExternalResourceHandler httpResource(URI uri, AuthProvider auth) {
+  protected ExternalResourceHandler httpResource(URI uri, WorkflowAuthProvider auth) {
     return new HttpResource(this.application, uri, auth);
   }
 
@@ -57,7 +57,7 @@ public class DefaultResourceLoader extends ResourceLoader {
     return GitHubHelper.handleURL(uri);
   }
 
-  private ExternalResourceHandler buildFromURI(URI uri, AuthProvider auth) {
+  private ExternalResourceHandler buildFromURI(URI uri, WorkflowAuthProvider auth) {
     String scheme = uri.getScheme();
     if (scheme == null || scheme.equalsIgnoreCase("file")) {
       return fileResource(uri.getPath());
@@ -77,7 +77,7 @@ public class DefaultResourceLoader extends ResourceLoader {
   protected <T> CompletableFuture<T> loadURI(
       URI uri,
       ResourceContentConverter<T> function,
-      AuthProvider auth,
+      WorkflowAuthProvider auth,
       WorkflowContext workflowContext,
       TaskContext taskContext) {
     ExternalResourceHandler resourceHandler = buildFromURI(uri, auth);
