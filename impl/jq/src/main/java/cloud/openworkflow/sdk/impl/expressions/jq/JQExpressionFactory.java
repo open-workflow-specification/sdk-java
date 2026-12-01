@@ -37,7 +37,7 @@ public class JQExpressionFactory extends ObjectExpressionFactory {
   private final Environment<JsonNode> environment;
 
   public JQExpressionFactory() {
-    this(new DefaultScopeSupplier());
+    this(new DefaultEnvironmentSupplier());
   }
 
   public JQExpressionFactory(Supplier<Environment<JsonNode>> scopeSupplier) {
@@ -45,7 +45,7 @@ public class JQExpressionFactory extends ObjectExpressionFactory {
         Objects.requireNonNull(scopeSupplier, "scopeSupplier must be not null").get();
   }
 
-  private static class DefaultScopeSupplier implements Supplier<Environment<JsonNode>> {
+  private static class DefaultEnvironmentSupplier implements Supplier<Environment<JsonNode>> {
     private static class DefaultScope {
       private static Environment<JsonNode> environment;
 
