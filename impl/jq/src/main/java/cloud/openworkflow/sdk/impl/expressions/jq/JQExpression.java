@@ -28,25 +28,45 @@ import cloud.openworkflow.sdk.impl.expressions.TaskDescriptor;
 import cloud.openworkflow.sdk.impl.expressions.WorkflowDescriptor;
 import cloud.openworkflow.sdk.impl.jackson.FunctionJsonNode;
 import cloud.openworkflow.sdk.impl.jackson.JsonUtils;
+import java.util.HashSet;
 import java.util.Map;
-import java.util.function.Supplier;
-import net.thisptr.jackson.jq.Output;
-import net.thisptr.jackson.jq.Scope;
-import net.thisptr.jackson.jq.Version;
-import net.thisptr.jackson.jq.exception.JsonQueryException;
-import net.thisptr.jackson.jq.internal.javacc.ExpressionParser;
+import java.util.Set;
+import java.util.function.Consumer;
+import net.thisptr.jackson.jq.v2.core.Environment;
+import net.thisptr.jackson.jq.v2.core.JsonQuery;
+import net.thisptr.jackson.jq.v2.core.RuntimeBindings;
+import net.thisptr.jackson.jq.v2.core.RuntimeBindings.Builder;
+import net.thisptr.jackson.jq.v2.core.internal.env.EnvironmentImpl;
+import net.thisptr.jackson.jq.v2.spi.exception.JsonQueryException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 
 public class JQExpression implements ObjectExpression {
 
-  private final Supplier<Scope> scope;
-  private final net.thisptr.jackson.jq.Expression internalExpr;
+  private final Environment<JsonNode> environment;
+  private final String expr;
+  private JsonQuery<JsonNode> query;
+  private Set<String> variables;
 
-  public JQExpression(Supplier<Scope> scope, String expr, Version version)
-      throws JsonQueryException {
-    this.scope = scope;
-    this.internalExpr = ExpressionParser.compile(expr, version);
+  private static final String INPUT = "input";
+
+  private static final String OUTPUT = "output";
+
+  private static final String TASK = "task";
+
+  private static final String AUTHORIZATION = "authorization";
+
+  private static final String SECRET = "secret";
+
+  private static final String CONTEXT = "context";
+
+  private static final String RUNTIME = "runtime";
+
+  private static final String WORKFLOW = "workflow";
+
+  public JQExpression(Environment<JsonNode> environment, String expr) {
+    this.environment = environment;
+    this.expr = expr;
   }
 
   @Override
@@ -54,24 +74,29 @@ public class JQExpression implements ObjectExpression {
     JsonNodeOutput output = new JsonNodeOutput();
     JsonNode node = modelToJson(model);
     try {
-      internalExpr.apply(createScope(workflow, task), node, output);
+      RuntimeBindings<JsonNode> bindings = bindings(workflow, task);
+      Set<String> varNames = Set.copyOf(bindings.getVariables().keySet());
+      if (query == null || !varNames.equals(variables)) {
+        query = buildEnvironment(varNames).compile(expr);
+        variables = varNames;
+      }
+      query.withRuntimeBindings(bindings).apply(node, output);
       return output.getResult();
     } catch (JsonQueryException e) {
-      throw new WorkflowException(
-          WorkflowError.expression()
-              .instance(task.position().jsonPointer())
-              .details(e.getMessage())
-              .build(),
-          e);
+      WorkflowError.Builder builder = WorkflowError.expression().details(e.getMessage());
+      if (task != null) {
+        builder.instance(task.position().jsonPointer());
+      }
+      throw new WorkflowException(builder.build(), e);
     }
   }
 
-  private static class JsonNodeOutput implements Output {
+  private static class JsonNodeOutput implements Consumer<JsonNode> {
     private JsonNode result;
     private boolean arrayCreated;
 
     @Override
-    public void emit(JsonNode out) throws JsonQueryException {
+    public void accept(JsonNode out) throws JsonQueryException {
       if (this.result == null) {
         this.result = out;
       } else if (!arrayCreated) {
@@ -89,21 +114,21 @@ public class JQExpression implements ObjectExpression {
     }
   }
 
-  private Scope createScope(WorkflowContext workflow, TaskContext task) {
-    Scope childScope = Scope.newChildScope(scope.get());
+  private RuntimeBindings<JsonNode> bindings(WorkflowContext workflow, TaskContext task) {
+    Builder<JsonNode> builder = RuntimeBindings.<JsonNode>newBuilder();
     if (task != null) {
-      childScope.setValue("input", modelToJson(task.input()));
-      childScope.setValue("output", modelToJson(task.output()));
-      childScope.setValue("task", () -> JsonUtils.fromValue(TaskDescriptor.of(task)));
-      task.variables().forEach((k, v) -> childScope.setValue(k, JsonUtils.fromValue(v)));
+      builder.setVariable(INPUT, modelToJson(task.input()));
+      builder.setVariable(OUTPUT, modelToJson(task.output()));
+      builder.setVariable(TASK, () -> JsonUtils.fromValue(TaskDescriptor.of(task)));
+      task.variables().forEach((k, v) -> builder.setVariable(k, JsonUtils.fromValue(v)));
       AuthorizationDescriptor auth = task.authorization();
       if (auth != null) {
-        childScope.setValue("authorization", JsonUtils.fromValue(auth));
+        builder.setVariable(AUTHORIZATION, JsonUtils.fromValue(auth));
       }
     }
     if (workflow != null) {
-      childScope.setValue(
-          "secret",
+      builder.setVariable(
+          SECRET,
           new FunctionJsonNode(k -> {
             Map<String, Object> secret =
                 workflow.definition().application().secretManager().secret(k);
@@ -112,14 +137,36 @@ public class JQExpression implements ObjectExpression {
             }
             return secret;
           }));
-      childScope.setValue("context", modelToJson(workflow.context()));
-      childScope.setValue(
-          "runtime",
+      builder.setVariable(CONTEXT, modelToJson(workflow.context()));
+      builder.setVariable(
+          RUNTIME,
           () ->
               JsonUtils.fromValue(
                   workflow.definition().application().runtimeDescriptorFactory().get()));
-      childScope.setValue("workflow", () -> JsonUtils.fromValue(WorkflowDescriptor.of(workflow)));
+      builder.setVariable(WORKFLOW, () -> JsonUtils.fromValue(WorkflowDescriptor.of(workflow)));
     }
-    return childScope;
+    return builder.build();
+  }
+
+  private Environment<JsonNode> buildEnvironment(Set<String> workflowVariables) {
+    Set<String> variables = environment.getDeclaredVariables();
+    if (variables.isEmpty()) {
+      variables = workflowVariables;
+    } else {
+      variables = new HashSet<String>(variables);
+      variables.addAll(workflowVariables);
+    }
+    return new EnvironmentImpl<JsonNode>(
+        environment.getJsonProvider(),
+        environment.getJqVersion(),
+        environment.getModuleLoaders(),
+        environment.getFunctionLoaders(),
+        variables,
+        environment.getDeclaredFunctions(),
+        environment.getVariables(),
+        environment.getFunctions(),
+        environment.getJqFunctions(),
+        environment.getConstants(),
+        environment.getImportedModules());
   }
 }

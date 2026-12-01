@@ -26,46 +26,46 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
-import net.thisptr.jackson.jq.BuiltinFunctionLoader;
-import net.thisptr.jackson.jq.Scope;
-import net.thisptr.jackson.jq.Versions;
-import net.thisptr.jackson.jq.exception.JsonQueryException;
+import net.thisptr.jackson.jq.v2.core.Environment;
+import net.thisptr.jackson.jq.v2.core.EnvironmentBuilder;
+import net.thisptr.jackson.jq.v2.core.version.Versions;
+import net.thisptr.jackson.jq.v2.json.impl.jackson3.Jackson3JsonProvider;
+import tools.jackson.databind.JsonNode;
 
 public class JQExpressionFactory extends ObjectExpressionFactory {
 
-  private final Supplier<Scope> scopeSupplier;
+  private final Environment<JsonNode> environment;
 
   public JQExpressionFactory() {
-    this(new DefaultScopeSupplier());
+    this(new DefaultEnvironmentSupplier());
   }
 
-  public JQExpressionFactory(Supplier<Scope> scopeSupplier) {
-    this.scopeSupplier = Objects.requireNonNull(scopeSupplier, "scopeSupplier must be not null");
+  public JQExpressionFactory(Supplier<Environment<JsonNode>> scopeSupplier) {
+    this.environment =
+        Objects.requireNonNull(scopeSupplier, "scopeSupplier must be not null").get();
   }
 
-  private static class DefaultScopeSupplier implements Supplier<Scope> {
+  private static class DefaultEnvironmentSupplier implements Supplier<Environment<JsonNode>> {
     private static class DefaultScope {
-      private static Scope scope;
+      private static Environment<JsonNode> environment;
 
       static {
-        scope = Scope.newEmptyScope();
-        BuiltinFunctionLoader.getInstance().loadFunctions(Versions.JQ_1_6, scope);
+        environment =
+            EnvironmentBuilder.withDefaultLoaders(
+                    new Jackson3JsonProvider(JsonUtils.mapper()), Versions.JQ_1_8_2)
+                .build();
       }
     }
 
     @Override
-    public Scope get() {
-      return DefaultScope.scope;
+    public Environment<JsonNode> get() {
+      return DefaultScope.environment;
     }
   }
 
   @Override
   public ObjectExpression buildExpression(String expression) {
-    try {
-      return new JQExpression(scopeSupplier, ExpressionUtils.trimExpr(expression), Versions.JQ_1_6);
-    } catch (JsonQueryException e) {
-      throw new IllegalArgumentException(e);
-    }
+    return new JQExpression(environment, ExpressionUtils.trimExpr(expression));
   }
 
   @Override

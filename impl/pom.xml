@@ -11,7 +11,7 @@
     <properties>
         <version.com.h2database>2.5.252</version.com.h2database>
         <version.com.github.f4b6a3>5.2.4</version.com.github.f4b6a3>
-        <version.net.thisptr>2.0.0-alpha1</version.net.thisptr>
+        <version.net.thisptr>2.0.0-alpha2</version.net.thisptr>
         <version.com.cronutils>9.2.1</version.com.cronutils>
         <version.docker.java>3.7.1</version.docker.java>
         <version.org.graalvm.polyglot>25.5.5.0.3</version.org.graalvm.polyglot>
@@ -124,9 +124,14 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>net.thisptr</groupId>
-                <artifactId>jackson-jq</artifactId>
+                 <groupId>net.thisptr.jackson.jq.v2</groupId>
+                <artifactId>jackson-jq-core</artifactId>
                 <version>${version.net.thisptr}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.thisptr.jackson.jq.v2</groupId>
+                <artifactId>jackson-jq-json-provider-impl-jackson3</artifactId>
+                <version>2.0.0-alpha2</version>
             </dependency>
             <dependency>
                 <groupId>com.github.f4b6a3</groupId>
