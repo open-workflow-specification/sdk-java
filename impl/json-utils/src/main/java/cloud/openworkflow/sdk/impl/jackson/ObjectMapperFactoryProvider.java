@@ -20,11 +20,17 @@ import static cloud.openworkflow.sdk.impl.WorkflowUtils.loadFirst;
 import io.cloudevents.jackson3.JsonFormat;
 import java.util.Objects;
 import java.util.function.Supplier;
+import tools.jackson.core.JsonGenerator;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.node.DoubleNode;
+import tools.jackson.databind.node.FloatNode;
 
 public class ObjectMapperFactoryProvider implements Supplier<ObjectMapperFactory> {
 
@@ -64,6 +70,26 @@ public class ObjectMapperFactoryProvider implements Supplier<ObjectMapperFactory
       this.mapper =
           JsonMapper.builder()
               .addModule(JsonFormat.getCloudEventJacksonModule())
+              .addModule(
+                  new SimpleModule()
+                      .addSerializer(
+                          FloatNode.class,
+                          new ValueSerializer<>() {
+                            @Override
+                            public void serialize(
+                                FloatNode value, JsonGenerator gen, SerializationContext ctxt) {
+                              gen.writeNumber(value.floatValue());
+                            }
+                          })
+                      .addSerializer(
+                          DoubleNode.class,
+                          new ValueSerializer<>() {
+                            @Override
+                            public void serialize(
+                                DoubleNode value, JsonGenerator gen, SerializationContext ctxt) {
+                              gen.writeNumber(value.doubleValue());
+                            }
+                          }))
               .findAndAddModules()
               .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false)
               .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)

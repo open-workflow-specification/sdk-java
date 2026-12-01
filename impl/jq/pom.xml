@@ -9,8 +9,12 @@
   <name>Open Workflow :: Impl :: JQ</name>
   <dependencies>
     <dependency>
-        <groupId>net.thisptr</groupId>
-        <artifactId>jackson-jq</artifactId>
+        <groupId>net.thisptr.jackson.jq.v2</groupId>
+        <artifactId>jackson-jq-core</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>net.thisptr.jackson.jq.v2</groupId>
+        <artifactId>jackson-jq-json-provider-impl-jackson3</artifactId>
     </dependency>
     <dependency>
         <groupId>cloud.openworkflow.sdk</groupId>
