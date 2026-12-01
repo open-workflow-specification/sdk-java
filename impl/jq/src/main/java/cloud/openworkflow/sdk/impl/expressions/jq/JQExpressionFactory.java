@@ -30,7 +30,6 @@ import net.thisptr.jackson.jq.v2.core.Environment;
 import net.thisptr.jackson.jq.v2.core.EnvironmentBuilder;
 import net.thisptr.jackson.jq.v2.core.version.Versions;
 import net.thisptr.jackson.jq.v2.json.impl.jackson3.Jackson3JsonProvider;
-import net.thisptr.jackson.jq.v2.spi.exception.JsonQueryException;
 import tools.jackson.databind.JsonNode;
 
 public class JQExpressionFactory extends ObjectExpressionFactory {
@@ -66,11 +65,7 @@ public class JQExpressionFactory extends ObjectExpressionFactory {
 
   @Override
   public ObjectExpression buildExpression(String expression) {
-    try {
-      return new JQExpression(environment, ExpressionUtils.trimExpr(expression));
-    } catch (JsonQueryException e) {
-      throw new IllegalArgumentException(e);
-    }
+    return new JQExpression(environment, ExpressionUtils.trimExpr(expression));
   }
 
   @Override
