@@ -26,7 +26,7 @@ import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
-import cloud.openworkflow.sdk.impl.auth.AuthProvider;
+import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import cloud.openworkflow.sdk.impl.expressions.ExpressionDescriptor;
 import java.net.URI;
 import java.util.concurrent.CompletableFuture;
@@ -94,7 +94,7 @@ public abstract class ResourceLoader implements AutoCloseable {
         function,
         application
             .authProviderFactory()
-            .getAuth(workflowContext.definition(), endPoint.getEndpointConfiguration())
+            .authFromEndpoint(workflowContext.definition(), endPoint.getEndpointConfiguration())
             .orElse(null),
         workflowContext,
         taskContext);
@@ -107,7 +107,7 @@ public abstract class ResourceLoader implements AutoCloseable {
   protected abstract <T> CompletableFuture<T> loadURI(
       URI uri,
       ResourceContentConverter<T> function,
-      AuthProvider auth,
+      WorkflowAuthProvider auth,
       WorkflowContext workflowContext,
       TaskContext context);
 

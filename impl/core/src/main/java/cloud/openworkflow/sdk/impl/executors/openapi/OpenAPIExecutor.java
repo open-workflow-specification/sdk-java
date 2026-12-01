@@ -23,8 +23,8 @@ import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
-import cloud.openworkflow.sdk.impl.auth.AuthProvider;
 import cloud.openworkflow.sdk.impl.auth.AuthUtils;
+import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import cloud.openworkflow.sdk.impl.executors.CallableTask;
 import cloud.openworkflow.sdk.impl.http.WorkflowHttpHelper;
 import cloud.openworkflow.sdk.openapi.OpenAPIClient;
@@ -40,7 +40,7 @@ class OpenAPIExecutor implements CallableTask {
   private final ExternalResource resource;
   private final WorkflowValueResolver<Map<String, Object>> parameters;
   private final UnifiedOpenAPIReader openAPIReader;
-  private AuthProvider authProvider;
+  private WorkflowAuthProvider authProvider;
   private boolean redirect;
 
   OpenAPIExecutor(
@@ -48,7 +48,7 @@ class OpenAPIExecutor implements CallableTask {
       String operationId,
       ExternalResource resource,
       WorkflowValueResolver<Map<String, Object>> parameters,
-      AuthProvider auth,
+      WorkflowAuthProvider auth,
       boolean redirect) {
     this.openAPIReader = openAPIReader;
     this.operationId = operationId;

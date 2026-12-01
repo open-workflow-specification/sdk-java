@@ -18,15 +18,14 @@ package cloud.openworkflow.sdk.impl.test;
 import static cloud.openworkflow.sdk.api.WorkflowReader.readWorkflowFromClasspath;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import cloud.openworkflow.sdk.api.types.EndpointConfiguration;
 import cloud.openworkflow.sdk.api.types.ReferenceableAuthenticationPolicy;
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.auth.AuthProvider;
 import cloud.openworkflow.sdk.impl.auth.AuthProviderFactory;
+import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Map;
@@ -74,19 +73,13 @@ public class CustomAuthProviderFactoryOverrideTest {
 
     AuthProviderFactory frameworkFactory =
         new AuthProviderFactory() {
-          @Override
-          public Optional<AuthProvider> getAuth(
-              WorkflowDefinition definition, EndpointConfiguration configuration) {
-            return getAuth(
-                definition, configuration == null ? null : configuration.getAuthentication());
-          }
 
           @Override
-          public Optional<AuthProvider> getAuth(
+          public Optional<WorkflowAuthProvider> authFromPolicy(
               WorkflowDefinition definition, ReferenceableAuthenticationPolicy auth) {
             factoryInvocations.incrementAndGet();
             return Optional.of(
-                new AuthProvider() {
+                new WorkflowAuthProvider() {
                   @Override
                   public String scheme() {
                     return "Bearer";

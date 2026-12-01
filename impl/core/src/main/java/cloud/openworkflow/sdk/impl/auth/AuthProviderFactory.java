@@ -20,12 +20,16 @@ import cloud.openworkflow.sdk.api.types.ReferenceableAuthenticationPolicy;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
 import java.util.Optional;
 
-/** Resolves the {@link AuthProvider} to use for a given authentication policy. */
+/** Resolves the {@link WorkflowAuthProvider} to use for a given authentication policy. */
 public interface AuthProviderFactory {
 
-  Optional<AuthProvider> getAuth(
-      WorkflowDefinition definition, EndpointConfiguration configuration);
+  default Optional<WorkflowAuthProvider> authFromEndpoint(
+      WorkflowDefinition definition, EndpointConfiguration configuration) {
+    return configuration == null
+        ? Optional.empty()
+        : authFromPolicy(definition, configuration.getAuthentication());
+  }
 
-  Optional<AuthProvider> getAuth(
+  Optional<WorkflowAuthProvider> authFromPolicy(
       WorkflowDefinition definition, ReferenceableAuthenticationPolicy auth);
 }

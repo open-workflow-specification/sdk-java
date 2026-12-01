@@ -20,7 +20,7 @@ import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
-import cloud.openworkflow.sdk.impl.auth.AuthProvider;
+import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import cloud.openworkflow.sdk.impl.http.WorkflowHttpHelper;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
@@ -33,11 +33,11 @@ import java.util.concurrent.CompletableFuture;
 public class HttpResource implements ExternalResourceHandler {
 
   private final URI url;
-  private final AuthProvider auth;
+  private final WorkflowAuthProvider auth;
   private final WorkflowApplication application;
   private volatile String name;
 
-  public HttpResource(WorkflowApplication application, URI url, AuthProvider auth) {
+  public HttpResource(WorkflowApplication application, URI url, WorkflowAuthProvider auth) {
     this.application = application;
     this.url = url;
     this.auth = auth;

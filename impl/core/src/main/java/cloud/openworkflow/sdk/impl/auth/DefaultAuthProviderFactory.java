@@ -19,7 +19,6 @@ import cloud.openworkflow.sdk.api.types.AuthenticationPolicyUnion;
 import cloud.openworkflow.sdk.api.types.BasicAuthenticationPolicy;
 import cloud.openworkflow.sdk.api.types.BearerAuthenticationPolicy;
 import cloud.openworkflow.sdk.api.types.DigestAuthenticationPolicy;
-import cloud.openworkflow.sdk.api.types.EndpointConfiguration;
 import cloud.openworkflow.sdk.api.types.ReferenceableAuthenticationPolicy;
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
@@ -37,22 +36,14 @@ public class DefaultAuthProviderFactory implements AuthProviderFactory {
   }
 
   @Override
-  public Optional<AuthProvider> getAuth(
-      WorkflowDefinition definition, EndpointConfiguration configuration) {
-    return configuration == null
-        ? Optional.empty()
-        : getAuth(definition, configuration.getAuthentication());
-  }
-
-  @Override
-  public Optional<AuthProvider> getAuth(
+  public Optional<WorkflowAuthProvider> authFromPolicy(
       WorkflowDefinition definition, ReferenceableAuthenticationPolicy auth) {
     return OAuthUtils.resolvePolicy(definition.workflow(), auth)
         .flatMap(
             policy -> buildFromPolicy(definition.application(), definition.workflow(), policy));
   }
 
-  private Optional<AuthProvider> buildFromPolicy(
+  private Optional<WorkflowAuthProvider> buildFromPolicy(
       WorkflowApplication app, Workflow workflow, AuthenticationPolicyUnion authenticationPolicy) {
     if (authenticationPolicy.getBasicAuthenticationPolicy() != null) {
       return Optional.ofNullable(
@@ -71,17 +62,17 @@ public class DefaultAuthProviderFactory implements AuthProviderFactory {
                 : oAuth2AuthProvider(app, workflow, policyData));
   }
 
-  protected AuthProvider oAuth2AuthProvider(
+  protected WorkflowAuthProvider oAuth2AuthProvider(
       WorkflowApplication app, Workflow workflow, OAuthPolicyData policyData) {
     return new OAuth2AuthProvider(app, workflow, policyData);
   }
 
-  protected AuthProvider openIdAuthProvider(
+  protected WorkflowAuthProvider openIdAuthProvider(
       WorkflowApplication app, Workflow workflow, OAuthPolicyData policyData) {
     return new OpenIdAuthProvider(app, workflow, policyData);
   }
 
-  protected AuthProvider digestAuthProvider(
+  protected WorkflowAuthProvider digestAuthProvider(
       WorkflowApplication app,
       Workflow workflow,
       DigestAuthenticationPolicy digestAuthenticationPolicy) {
@@ -89,14 +80,14 @@ public class DefaultAuthProviderFactory implements AuthProviderFactory {
     return new DigestAuthProvider(app, workflow, digestAuthenticationPolicy);
   }
 
-  protected AuthProvider bearerAuthProvider(
+  protected WorkflowAuthProvider bearerAuthProvider(
       WorkflowApplication app,
       Workflow workflow,
       BearerAuthenticationPolicy bearerAuthenticationPolicy) {
     return new BearerAuthProvider(app, workflow, bearerAuthenticationPolicy);
   }
 
-  protected AuthProvider basicAuthProvider(
+  protected WorkflowAuthProvider basicAuthProvider(
       WorkflowApplication app,
       Workflow workflow,
       BasicAuthenticationPolicy basicAuthenticationPolicy) {

@@ -20,6 +20,7 @@ import static cloud.openworkflow.sdk.impl.WorkflowUtils.loadFirst;
 import io.cloudevents.jackson3.JsonFormat;
 import java.util.Objects;
 import java.util.function.Supplier;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.cfg.DateTimeFeature;
@@ -66,6 +67,7 @@ public class ObjectMapperFactoryProvider implements Supplier<ObjectMapperFactory
               .findAndAddModules()
               .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false)
               .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+              .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
               .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
               .build();
     }

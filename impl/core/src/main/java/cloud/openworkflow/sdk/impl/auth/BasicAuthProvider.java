@@ -31,7 +31,7 @@ import java.net.URI;
 import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 
-class BasicAuthProvider implements AuthProvider {
+class BasicAuthProvider implements WorkflowAuthProvider {
 
   private static final String USER_PASSWORD = "%s:%s";
 

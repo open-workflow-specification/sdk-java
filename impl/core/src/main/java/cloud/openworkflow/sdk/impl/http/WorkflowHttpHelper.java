@@ -24,8 +24,8 @@ import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowError;
 import cloud.openworkflow.sdk.impl.WorkflowException;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
-import cloud.openworkflow.sdk.impl.auth.AuthProvider;
 import cloud.openworkflow.sdk.impl.auth.AuthUtils;
+import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import cloud.openworkflow.sdk.types.Errors;
 import java.net.SocketTimeoutException;
 import java.net.URI;
@@ -92,7 +92,7 @@ public class WorkflowHttpHelper {
 
   public static CompletableFuture<WorkflowHttpResponse<WorkflowModel>> executeRequest(
       WorkflowHttpRequestInfo.Builder<WorkflowModel> requestInfo,
-      AuthProvider auth,
+      WorkflowAuthProvider auth,
       URI uri,
       WorkflowApplication app,
       WorkflowContext workflow,
@@ -111,7 +111,7 @@ public class WorkflowHttpHelper {
 
   public static <T> CompletableFuture<T> executeRequest(
       WorkflowHttpRequestInfo.Builder<WorkflowModel> requestInfo,
-      AuthProvider auth,
+      WorkflowAuthProvider auth,
       URI uri,
       WorkflowApplication app,
       WorkflowContext workflow,
@@ -123,7 +123,7 @@ public class WorkflowHttpHelper {
 
   private static <T> CompletableFuture<T> asWorkflowHtppResponse(
       WorkflowHttpRequestInfo.Builder<WorkflowModel> requestInfo,
-      AuthProvider auth,
+      WorkflowAuthProvider auth,
       URI uri,
       WorkflowApplication app,
       WorkflowContext workflowContext,
@@ -135,7 +135,7 @@ public class WorkflowHttpHelper {
 
   public static CompletableFuture<WorkflowHttpRequestInfo<WorkflowModel>> executeAuthRequest(
       WorkflowHttpRequestInfo.Builder<WorkflowModel> requestInfo,
-      AuthProvider auth,
+      WorkflowAuthProvider auth,
       URI uri,
       WorkflowApplication app,
       WorkflowContext workflowContext,

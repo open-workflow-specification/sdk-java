@@ -24,14 +24,14 @@ import cloud.openworkflow.sdk.impl.WorkflowFilter;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowUtils;
 import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
-import cloud.openworkflow.sdk.impl.auth.AuthProvider;
+import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import java.net.URI;
 import java.util.Map;
 
 public class WorkflowHttpRequestInfoBuilderFactory {
 
   private final WorkflowDefinition definition;
-  private final AuthProvider auth;
+  private final WorkflowAuthProvider auth;
   private WorkflowValueResolver<URI> pathSupplier;
   private WorkflowFilter bodyFilter;
   private String method = "GET";
@@ -98,7 +98,7 @@ public class WorkflowHttpRequestInfoBuilderFactory {
     return this;
   }
 
-  public AuthProvider auth() {
+  public WorkflowAuthProvider auth() {
     return auth;
   }
 

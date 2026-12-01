@@ -20,7 +20,7 @@ import cloud.openworkflow.sdk.impl.WorkflowContext;
 import java.net.URI;
 import java.util.concurrent.CompletableFuture;
 
-public interface AuthProvider {
+public interface WorkflowAuthProvider {
 
   String scheme();
 
