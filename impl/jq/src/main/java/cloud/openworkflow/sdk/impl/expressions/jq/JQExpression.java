@@ -73,25 +73,21 @@ public class JQExpression implements ObjectExpression {
   public Object eval(WorkflowContext workflow, TaskContext task, WorkflowModel model) {
     JsonNodeOutput output = new JsonNodeOutput();
     JsonNode node = modelToJson(model);
+    RuntimeBindings<JsonNode> bindings = bindings(workflow, task);
+    Set<String> varNames = Set.copyOf(bindings.getVariables().keySet());
     try {
-      RuntimeBindings<JsonNode> bindings = bindings(workflow, task);
-      Set<String> varNames = Set.copyOf(bindings.getVariables().keySet());
       if (query == null || !varNames.equals(variables)) {
         query = buildEnvironment(varNames).compile(expr);
         variables = varNames;
       }
       query.withRuntimeBindings(bindings).apply(node, output);
       return output.getResult();
-    } catch (JsonQueryException e) {	
-      if (e.getCause() instanceof WorkflowException wfe) {
-    	  throw wfe;
-      } else {
-    	  WorkflowError.Builder builder = WorkflowError.expression().details(e.getMessage());
-    	  if (task != null) {
-    		  builder.instance(task.position().jsonPointer());
-    	  }
-    	  throw new WorkflowException(builder.build(), e);
+    } catch (JsonQueryException e) {
+      WorkflowError.Builder builder = WorkflowError.expression().details(e.getMessage());
+      if (task != null) {
+        builder.instance(task.position().jsonPointer());
       }
+      throw new WorkflowException(builder.build(), e);
     }
   }
 
