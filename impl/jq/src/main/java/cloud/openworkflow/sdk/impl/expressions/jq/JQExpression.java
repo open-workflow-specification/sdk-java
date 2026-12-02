@@ -82,12 +82,16 @@ public class JQExpression implements ObjectExpression {
       }
       query.withRuntimeBindings(bindings).apply(node, output);
       return output.getResult();
-    } catch (JsonQueryException e) {
-      WorkflowError.Builder builder = WorkflowError.expression().details(e.getMessage());
-      if (task != null) {
-        builder.instance(task.position().jsonPointer());
+    } catch (JsonQueryException e) {	
+      if (e.getCause() instanceof WorkflowException wfe) {
+    	  throw wfe;
+      } else {
+    	  WorkflowError.Builder builder = WorkflowError.expression().details(e.getMessage());
+    	  if (task != null) {
+    		  builder.instance(task.position().jsonPointer());
+    	  }
+    	  throw new WorkflowException(builder.build(), e);
       }
-      throw new WorkflowException(builder.build(), e);
     }
   }
 
