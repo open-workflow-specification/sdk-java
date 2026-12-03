@@ -115,9 +115,8 @@ public class GrpcExecutor implements CallableTask {
     ClientCall<Message, Message> call =
         channel.newCall(
             callDescriptor,
-            CallOptions.DEFAULT
-                .withWaitForReady()
-                .withExecutor(workflowContext.definition().application().executorService()));
+            CallOptions.DEFAULT.withExecutor(
+                workflowContext.definition().application().executorService()));
     CompletableFuture<WorkflowModel> result = null;
     try {
       result = operation.apply(workflowContext, taskContext, arguments, methodDescriptor, call);
