@@ -145,11 +145,13 @@ public class WorkflowHttpHelper {
       return auth.content(
               workflowContext, taskContext, requestInfo.buildURI(uri), requestInfo.method())
           .thenApply(parameter -> {
-            if (taskContext != null) {
-              taskContext.authorization(scheme, parameter);
+            if (parameter != null && !parameter.isBlank()) {
+              if (taskContext != null) {
+                taskContext.authorization(scheme, parameter);
+              }
+              requestInfo.header(
+                  AuthUtils.AUTH_HEADER_NAME, AuthUtils.authHeaderValue(scheme, parameter));
             }
-            requestInfo.header(
-                AuthUtils.AUTH_HEADER_NAME, AuthUtils.authHeaderValue(scheme, parameter));
             return requestInfo.build(uri);
           });
     } else {
