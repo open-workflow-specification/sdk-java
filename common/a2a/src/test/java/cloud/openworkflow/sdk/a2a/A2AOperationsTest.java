@@ -498,6 +498,44 @@ class A2AOperationsTest {
     assertEquals(1, server.getRequestCount());
   }
 
+  @Test
+  void followUpMessageKeepsTaskReferencesAndMetadata() throws Exception {
+    var agent = discover(true);
+    events("{\"task\":" + TASK + "}", DONE);
+    var input =
+        Map.<String, Object>of(
+            "message",
+            Map.of(
+                "taskId",
+                "job",
+                "contextId",
+                "ctx",
+                "referenceTaskIds",
+                List.of("earlier"),
+                "metadata",
+                Map.of("source", "workflow"),
+                "parts",
+                List.of(Map.of("text", "here is the missing input"))));
+    agent.streamMessage(input).get();
+    var message = params("SendStreamingMessage").getAsJsonObject("message");
+    assertEquals("job", message.get("taskId").getAsString());
+    assertEquals("earlier", message.getAsJsonArray("referenceTaskIds").get(0).getAsString());
+    assertEquals("workflow", message.getAsJsonObject("metadata").get("source").getAsString());
+  }
+
+  @Test
+  void wronglyTypedTaskReferencesAreParameterErrors() {
+    var parts = List.of(Map.of("text", "hello"));
+    assertThrows(
+        A2AParameterException.class,
+        () -> A2AParameters.message(Map.of("message", Map.of("taskId", 1, "parts", parts))));
+    assertThrows(
+        A2AParameterException.class,
+        () ->
+            A2AParameters.message(
+                Map.of("message", Map.of("referenceTaskIds", List.of(1), "parts", parts))));
+  }
+
   private static Throwable failure(CompletableFuture<?> future) {
     return assertThrows(ExecutionException.class, () -> future.get(5, SECONDS)).getCause();
   }

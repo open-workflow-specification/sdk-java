@@ -67,6 +67,10 @@ callback arrives later. An open silent stream, or a transport that omits its
 completion callback, can leave the future pending. Callers can bound their
 local wait with `orTimeout`; the reference engine applies the task's `timeout`.
 
+To answer a task waiting for input or authentication, send a new message with
+its `taskId`. The message also keeps `contextId`, `referenceTaskIds` and
+`metadata` when supplied.
+
 Invalid parameters fail the future with `A2AParameterException`, a subclass of
 `IllegalArgumentException`. Every other failure comes from discovery, the
 client, the transport or the agent.

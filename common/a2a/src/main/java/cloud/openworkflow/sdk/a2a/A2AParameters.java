@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -88,6 +89,31 @@ final class A2AParameters {
     }
     if (message.get("contextId") instanceof String id) {
       messageBuilder.contextId(id);
+    }
+    if (message.get("taskId") != null) {
+      messageBuilder.taskId(param(message, "taskId", String.class));
+    }
+    if (message.get("referenceTaskIds") != null) {
+      List<String> references = new ArrayList<>();
+      Collection<?> supplied = param(message, "referenceTaskIds", Collection.class);
+      for (Object reference : supplied) {
+        if (!(reference instanceof String id)) {
+          throw new A2AParameterException("One item of referenceTaskIds is not a string");
+        }
+        references.add(id);
+      }
+      messageBuilder.referenceTaskIds(references);
+    }
+    if (message.get("metadata") != null) {
+      Map<String, Object> metadata = new LinkedHashMap<>();
+      Map<?, ?> supplied = param(message, "metadata", Map.class);
+      for (Map.Entry<?, ?> entry : supplied.entrySet()) {
+        if (!(entry.getKey() instanceof String key)) {
+          throw new A2AParameterException("One key of metadata is not a string");
+        }
+        metadata.put(key, entry.getValue());
+      }
+      messageBuilder.metadata(metadata);
     }
     messageBuilder.role(enumParam(message, "role", Role.class, Role.ROLE_USER));
     return messageBuilder.build();
