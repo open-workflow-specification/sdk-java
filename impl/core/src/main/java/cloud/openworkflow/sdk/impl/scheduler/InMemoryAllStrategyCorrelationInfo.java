@@ -62,7 +62,7 @@ public class InMemoryAllStrategyCorrelationInfo implements AllStrategyCorrelatio
       Consumer<Map<EventRegistrationBuilder, CloudEvent>> starter) {
     correlatedEvents = new HashMap<>();
     this.starter = starter;
-    regs.forEach(reg -> correlatedEvents.put(reg, new LinkedHashSet<CloudEvent>()));
+    regs.forEach(reg -> correlatedEvents.put(reg, new LinkedHashSet<>()));
   }
 
   private boolean satisfyCondition(Map<EventRegistrationBuilder, Collection<CloudEvent>> events) {

@@ -37,11 +37,11 @@ public final class CollectionConversionUtils {
    */
   public static <T> Optional<T> as(
       Iterable<?> elements, Class<T> clazz, BiFunction<Object, Class<?>, Object> converter) {
-    if (clazz.isAssignableFrom(List.class))
+    if (clazz.isAssignableFrom(List.class)) {
       return Optional.of(clazz.cast(iterableToCollection(elements, new ArrayList<>())));
-    else if (clazz.isAssignableFrom(Set.class))
+    } else if (clazz.isAssignableFrom(Set.class)) {
       return Optional.of(clazz.cast(iterableToCollection(elements, new HashSet<>())));
-    else if (clazz.isArray()) {
+    } else if (clazz.isArray()) {
       Class<?> componentType = clazz.getComponentType();
       Collection<?> collection = iterableToCollection(elements);
       Object primitiveArray = Array.newInstance(componentType, collection.size());

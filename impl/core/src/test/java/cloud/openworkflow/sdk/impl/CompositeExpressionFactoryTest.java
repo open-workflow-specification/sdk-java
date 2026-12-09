@@ -21,6 +21,7 @@ import cloud.openworkflow.sdk.impl.expressions.ExpressionDescriptor;
 import cloud.openworkflow.sdk.impl.expressions.ExpressionFactory;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 
 class CompositeExpressionFactoryTest {
@@ -84,8 +85,8 @@ class CompositeExpressionFactoryTest {
 
   private ExpressionFactory ExprFactory(int defaultPriority, WorkflowPredicate unexpected) {
     ExpressionFactory factory = Mockito.mock(ExpressionFactory.class);
-    Mockito.when(factory.priority(Mockito.any())).thenReturn(defaultPriority);
-    Mockito.when(factory.buildPredicate(Mockito.any())).thenReturn(unexpected);
+    Mockito.when(factory.priority(ArgumentMatchers.any())).thenReturn(defaultPriority);
+    Mockito.when(factory.buildPredicate(ArgumentMatchers.any())).thenReturn(unexpected);
     return factory;
   }
 }

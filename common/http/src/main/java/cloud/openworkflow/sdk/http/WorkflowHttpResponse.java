@@ -44,7 +44,9 @@ public interface WorkflowHttpResponse<R> extends AutoCloseable {
 
   default OptionalLong lastModified() {
     String value = getHeader("Last-Modified");
-    if (value == null) return OptionalLong.empty();
+    if (value == null) {
+      return OptionalLong.empty();
+    }
     try {
       return OptionalLong.of(
           java.time.ZonedDateTime.parse(

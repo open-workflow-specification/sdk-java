@@ -200,7 +200,9 @@ public class EventDefinitionTest {
 
   private static JsonNode array(JsonNode... jsonNodes) {
     ArrayNode arrayNode = JsonUtils.mapper().createArrayNode();
-    for (JsonNode node : jsonNodes) arrayNode.add(node);
+    for (JsonNode node : jsonNodes) {
+      arrayNode.add(node);
+    }
     return arrayNode;
   }
 }

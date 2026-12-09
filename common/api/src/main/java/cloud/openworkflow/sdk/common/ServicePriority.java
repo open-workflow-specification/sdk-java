@@ -25,6 +25,7 @@ public interface ServicePriority<T extends ServicePriority<T>> extends Comparabl
     return DEFAULT_PRIORITY;
   }
 
+  @Override
   default int compareTo(T other) {
     return Integer.compare(this.priority(), other.priority());
   }

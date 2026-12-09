@@ -31,6 +31,7 @@ public class QueueWorkflowPosition implements WorkflowMutablePosition {
     this.queue = list;
   }
 
+  @Override
   public QueueWorkflowPosition copy() {
     return new QueueWorkflowPosition(new ArrayDeque<>(this.queue));
   }

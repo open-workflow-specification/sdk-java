@@ -64,5 +64,6 @@ public interface WorkflowOutputBuffer extends AutoCloseable {
 
   <T extends Enum<T>> WorkflowOutputBuffer writeEnum(T value);
 
+  @Override
   void close();
 }

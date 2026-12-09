@@ -35,7 +35,7 @@ public class DefaultHttpTransportFactory implements WorkflowHttpTransportFactory
   @Override
   public WorkflowHttpTransport<WorkflowModel> transport(
       WorkflowContext workflowContext, TaskContext taskContext) {
-    return new JdkHttpTransport<WorkflowModel>(client, converter);
+    return new JdkHttpTransport<>(client, converter);
   }
 
   @Override

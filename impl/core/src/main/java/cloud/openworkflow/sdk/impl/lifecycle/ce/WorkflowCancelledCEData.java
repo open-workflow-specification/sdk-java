@@ -64,11 +64,9 @@ public class WorkflowCancelledCEData extends WorkflowCEData {
 
   @Override
   public boolean equals(Object obj) {
-    if (this == obj) return true;
-    if (obj == null) return false;
-    if (!super.equals(obj)) return false;
-    if (getClass() != obj.getClass()) return false;
-    WorkflowCancelledCEData other = (WorkflowCancelledCEData) obj;
-    return Objects.equals(cancelledAt, other.cancelledAt);
+    return this == obj
+        || super.equals(obj)
+            && obj instanceof WorkflowCancelledCEData other
+            && Objects.equals(cancelledAt, other.cancelledAt);
   }
 }

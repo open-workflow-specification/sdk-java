@@ -60,6 +60,7 @@ public abstract class RegularTaskExecutor<T extends TaskBase> extends AbstractTa
     return transition;
   }
 
+  @Override
   protected CompletableFuture<TaskContext> execute(
       WorkflowContext workflow, TaskContext taskContext) {
     return internalExecute(workflow, taskContext)

@@ -61,7 +61,7 @@ public class JacksonModelTest {
 
   @Test
   void testObjectFromMap() {
-    Map<String, Object> map = new LinkedHashMap<String, Object>();
+    Map<String, Object> map = new LinkedHashMap<>();
     map.put("name", "Javierito");
     map.put("jobs", 3);
     map.put("male", true);

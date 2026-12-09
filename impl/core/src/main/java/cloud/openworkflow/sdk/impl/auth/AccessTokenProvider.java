@@ -83,7 +83,7 @@ class AccessTokenProvider {
     }
     headers.put(WorkflowHttpHeaders.CONTENT_TYPE, requestInfo.contentType().toString());
     builder.headers(headers);
-    Map<String, Object> body = new HashMap<String, Object>();
+    Map<String, Object> body = new HashMap<>();
     body.put("grant_type", requestInfo.grantType());
     requestInfo.queryParams().forEach((key, value) -> body.put(key, value.apply(workflow, task)));
     requestInfo

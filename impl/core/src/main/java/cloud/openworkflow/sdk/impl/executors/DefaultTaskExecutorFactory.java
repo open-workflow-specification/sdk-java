@@ -88,12 +88,11 @@ public class DefaultTaskExecutorFactory implements TaskExecutorFactory {
   private <T extends TaskBase> CallableTaskBuilder<T> findCallTask(
       Class<T> clazz, WorkflowApplication app) {
     List<CallableTaskBuilder> callTasks = app.serviceLoadedClasses(CallableTaskBuilder.class);
-    return (CallableTaskBuilder<T>)
-        callTasks.stream()
-            .filter(s -> s.accept(clazz))
-            .findFirst()
-            .orElseThrow(() ->
-                new UnsupportedOperationException(
-                    clazz.getName() + " not accepted by any of these builders " + callTasks));
+    return callTasks.stream()
+        .filter(s -> s.accept(clazz))
+        .findFirst()
+        .orElseThrow(() ->
+            new UnsupportedOperationException(
+                clazz.getName() + " not accepted by any of these builders " + callTasks));
   }
 }

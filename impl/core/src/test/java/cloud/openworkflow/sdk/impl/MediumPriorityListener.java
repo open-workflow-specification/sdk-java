@@ -29,9 +29,12 @@ public class MediumPriorityListener implements WorkflowExecutionCompletableListe
 
   @Override
   public boolean equals(Object obj) {
-    if (this == obj) return true;
-    if (obj == null) return false;
-    if (getClass() != obj.getClass()) return false;
+    if (this == obj) {
+      return true;
+    }
+    if ((obj == null) || (getClass() != obj.getClass())) {
+      return false;
+    }
     MediumPriorityListener other = (MediumPriorityListener) obj;
     return Objects.equals(id, other.id);
   }

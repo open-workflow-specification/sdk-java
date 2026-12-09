@@ -27,6 +27,7 @@ public class StringBufferWorkflowPosition implements WorkflowMutablePosition {
     this.sb = new StringBuilder(str);
   }
 
+  @Override
   public StringBufferWorkflowPosition copy() {
     return new StringBufferWorkflowPosition(this.jsonPointer());
   }

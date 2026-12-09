@@ -67,7 +67,7 @@ class OpenAPIClientTest {
 
     // And: An OpenAPI client
     OpenAPIClient<byte[]> client =
-        new OpenAPIClient<>(document, "getGreeting", body -> serializeBody(body));
+        new OpenAPIClient<>(document, "getGreeting", this::serializeBody);
 
     // When: Executing the request
     try (HttpClient httpClient = HttpClient.newHttpClient()) {
@@ -107,8 +107,7 @@ class OpenAPIClientTest {
             .build());
 
     // And: An OpenAPI client
-    OpenAPIClient<byte[]> client =
-        new OpenAPIClient<>(document, "createUser", body -> serializeBody(body));
+    OpenAPIClient<byte[]> client = new OpenAPIClient<>(document, "createUser", this::serializeBody);
 
     // When: Executing the request
     try (HttpClient httpClient = HttpClient.newHttpClient()) {
@@ -150,7 +149,7 @@ class OpenAPIClientTest {
 
     // And: An OpenAPI client
     OpenAPIClient<byte[]> client =
-        new OpenAPIClient<>(document, "getUserById", body -> serializeBody(body));
+        new OpenAPIClient<>(document, "getUserById", this::serializeBody);
 
     // When: Executing the request
     try (HttpClient httpClient = HttpClient.newHttpClient()) {

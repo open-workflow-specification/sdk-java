@@ -59,7 +59,9 @@ public class OpenAPIClient<T> {
 
   public List<URI> servers(URI serverPrefix) {
     List<String> servers = operation.getServers();
-    if (servers.isEmpty()) throw new IllegalArgumentException("List of servers is empty");
+    if (servers.isEmpty()) {
+      throw new IllegalArgumentException("List of servers is empty");
+    }
     return servers.stream()
         .map(URI::create)
         .map(server -> {

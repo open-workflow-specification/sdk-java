@@ -64,11 +64,9 @@ public class WorkflowCompletedCEData extends WorkflowCEData {
 
   @Override
   public boolean equals(Object obj) {
-    if (this == obj) return true;
-    if (obj == null) return false;
-    if (!super.equals(obj)) return false;
-    if (getClass() != obj.getClass()) return false;
-    WorkflowCompletedCEData other = (WorkflowCompletedCEData) obj;
-    return Objects.equals(completedAt, other.completedAt);
+    return this == obj
+        || super.equals(obj)
+            && obj instanceof WorkflowCompletedCEData other
+            && Objects.equals(completedAt, other.completedAt);
   }
 }

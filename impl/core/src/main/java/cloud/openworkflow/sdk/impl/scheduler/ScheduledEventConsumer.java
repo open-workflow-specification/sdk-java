@@ -86,6 +86,7 @@ public class ScheduledEventConsumer implements AutoCloseable {
     instanceRunner.accept(instance);
   }
 
+  @Override
   public void close() {
     registrations.forEach(eventConsumer::unregister);
     safeClose(allStrategyCorrelationInfo);

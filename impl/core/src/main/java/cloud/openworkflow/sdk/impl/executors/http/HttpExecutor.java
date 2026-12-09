@@ -40,6 +40,7 @@ public class HttpExecutor implements CallableTask {
     this.outputFunction = outputFunction;
   }
 
+  @Override
   public CompletableFuture<WorkflowModel> apply(
       WorkflowContext workflow, TaskContext taskContext, WorkflowModel input) {
     return WorkflowHttpHelper.executeRequest(

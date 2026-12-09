@@ -61,5 +61,6 @@ public interface WorkflowInputBuffer extends Closeable {
 
   Object readObject();
 
+  @Override
   void close();
 }

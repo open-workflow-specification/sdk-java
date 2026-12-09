@@ -107,11 +107,10 @@ public record UnifiedOpenAPI(
   }
 
   private Schema resolveRefOpenAPI(String ref) {
-    if (ref == null || !ref.startsWith("#/components/schemas/")) {
-      return null;
-    }
-
-    if (components == null || components.schemas() == null) {
+    if (ref == null
+        || !ref.startsWith("#/components/schemas/")
+        || components == null
+        || components.schemas() == null) {
       return null;
     }
 
@@ -120,11 +119,7 @@ public record UnifiedOpenAPI(
   }
 
   private Schema resolveRefSwaggerV2(String ref) {
-    if (ref == null || !ref.startsWith("#/definitions/")) {
-      return null;
-    }
-
-    if (definitions == null) {
+    if (ref == null || !ref.startsWith("#/definitions/") || (definitions == null)) {
       return null;
     }
 

@@ -18,6 +18,7 @@ package cloud.openworkflow.sdk.impl;
 import cloud.openworkflow.sdk.common.ServicePriority;
 
 public class LowestPriority implements ServicePriority<LowestPriority> {
+  @Override
   public int priority() {
     return DEFAULT_PRIORITY + 1;
   }

@@ -25,7 +25,6 @@ import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowModelCollection;
-import cloud.openworkflow.sdk.impl.WorkflowMutableInstance;
 import cloud.openworkflow.sdk.impl.WorkflowMutablePosition;
 import cloud.openworkflow.sdk.impl.WorkflowPredicate;
 import cloud.openworkflow.sdk.impl.WorkflowStatus;
@@ -93,6 +92,7 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
       super(builder);
     }
 
+    @Override
     protected void internalProcessCe(
         WorkflowModel node,
         WorkflowModelCollection arrayNode,
@@ -140,6 +140,7 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
       return info;
     }
 
+    @Override
     protected void internalProcessCe(
         WorkflowModel node,
         WorkflowModelCollection arrayNode,
@@ -152,8 +153,7 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
           && untilRegBuilders == null) {
         future.complete(node);
       } else if (!future.isDone()) {
-        waitingListeners.add(
-            ((WorkflowMutableInstance) workflow.instance()).status(WorkflowStatus.WAITING));
+        waitingListeners.add(workflow.instance().status(WorkflowStatus.WAITING));
       }
     }
   }
@@ -172,8 +172,7 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
     WorkflowModelCollection output =
         workflow.definition().application().modelFactory().createCollection();
     Collection<CompletableFuture<?>> waitingListeners = new ArrayList<>();
-    waitingListeners.add(
-        ((WorkflowMutableInstance) workflow.instance()).status(WorkflowStatus.WAITING));
+    waitingListeners.add(workflow.instance().status(WorkflowStatus.WAITING));
     EventRegistrationInfo info =
         buildInfo(
             (BiConsumer<CloudEvent, CompletableFuture<WorkflowModel>>)

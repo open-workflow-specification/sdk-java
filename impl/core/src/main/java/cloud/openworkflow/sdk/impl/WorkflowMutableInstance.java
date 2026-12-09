@@ -413,7 +413,7 @@ public class WorkflowMutableInstance implements WorkflowInstance {
     try {
       statusLock.lock();
       if (suspended != null) {
-        CompletableFuture<TaskContext> suspendedTask = new CompletableFuture<TaskContext>();
+        CompletableFuture<TaskContext> suspendedTask = new CompletableFuture<>();
         suspended.put(suspendedTask, t);
         prevState = WorkflowStatus.RUNNING;
         return suspendedTask;

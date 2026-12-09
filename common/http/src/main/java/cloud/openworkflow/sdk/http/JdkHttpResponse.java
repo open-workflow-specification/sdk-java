@@ -35,14 +35,17 @@ public class JdkHttpResponse<T> implements WorkflowHttpResponse<T> {
             .map(r -> new WorkflowHttpRequestMetadata(r.method(), r.uri(), r.headers().map()));
   }
 
+  @Override
   public int status() {
     return response.statusCode();
   }
 
+  @Override
   public byte[] body() {
     return response.body();
   }
 
+  @Override
   @SuppressWarnings({"rawtypes", "unchecked"})
   public Map<String, List<Object>> headers() {
     return (Map) response.headers().map();

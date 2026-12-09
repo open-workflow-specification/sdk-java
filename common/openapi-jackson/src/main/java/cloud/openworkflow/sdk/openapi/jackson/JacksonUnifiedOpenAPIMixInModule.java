@@ -22,6 +22,7 @@ public class JacksonUnifiedOpenAPIMixInModule extends SimpleModule {
 
   private static final long serialVersionUID = 1L;
 
+  @Override
   public void setupModule(SetupContext context) {
     setMixInAnnotation(UnifiedOpenAPI.class, JacksonUnifiedOpenAPIMixIn.class);
     setMixInAnnotation(

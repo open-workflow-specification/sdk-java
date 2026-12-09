@@ -22,6 +22,7 @@ import cloud.openworkflow.sdk.api.types.Task;
 import cloud.openworkflow.sdk.api.types.TaskBase;
 import cloud.openworkflow.sdk.api.types.Use;
 import cloud.openworkflow.sdk.http.URIHelper;
+import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
 import cloud.openworkflow.sdk.impl.WorkflowMutablePosition;
 import cloud.openworkflow.sdk.impl.WorkflowUtils;
@@ -168,6 +169,6 @@ public class CallFunctionExecutorBuilder implements CallableTaskBuilder<CallFunc
                 w,
                 Optional.of(t),
                 w.definition().application().modelFactory().fromAny(args.apply(w, t, m)))
-            .thenApply(o -> o.output());
+            .thenApply(TaskContext::output);
   }
 }

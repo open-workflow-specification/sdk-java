@@ -46,10 +46,16 @@ public class JacksonModelCollection implements WorkflowModelCollection {
 
   @Override
   public <T> Optional<T> as(Class<T> clazz) {
-    if (node == null) return Optional.empty();
+    if (node == null) {
+      return Optional.empty();
+    }
 
-    if (clazz.isInstance(node)) return Optional.of(clazz.cast(node));
-    if (clazz.isInstance(this)) return Optional.of(clazz.cast(this));
+    if (clazz.isInstance(node)) {
+      return Optional.of(clazz.cast(node));
+    }
+    if (clazz.isInstance(this)) {
+      return Optional.of(clazz.cast(this));
+    }
 
     return CollectionConversionUtils.as(node, clazz, JsonUtils::convertValue);
   }

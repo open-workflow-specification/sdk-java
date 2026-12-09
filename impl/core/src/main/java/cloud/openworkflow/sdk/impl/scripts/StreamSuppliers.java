@@ -43,6 +43,7 @@ public record StreamSuppliers(StreamSupplier outputStream, StreamSupplier errorS
         new ByteArrayStreamSupplier(stdout), new ByteArrayStreamSupplier(stderr));
   }
 
+  @Override
   public void close() {
     outputStream.close();
     errorStream.close();

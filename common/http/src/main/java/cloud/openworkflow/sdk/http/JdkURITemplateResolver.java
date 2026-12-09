@@ -540,7 +540,7 @@ public class JdkURITemplateResolver implements URITemplateResolver {
 
     switch (substType) {
       case STRING:
-        addStringValue(operator, token, (Object) value, result, maxChar);
+        addStringValue(operator, token, value, result, maxChar);
         break;
       case LIST:
         addListValue(operator, token, (List<Object>) value, result, maxChar, composite);

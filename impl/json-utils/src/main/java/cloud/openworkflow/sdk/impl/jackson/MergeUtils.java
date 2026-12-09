@@ -71,7 +71,7 @@ public class MergeUtils {
     if (src != target) {
       if (src.isArray()) {
         if (mergeArray) {
-          ((ArrayNode) src).forEach(node -> add(target, node, getExistingNodes(target)));
+          src.forEach(node -> add(target, node, getExistingNodes(target)));
         } else {
           return src;
         }
