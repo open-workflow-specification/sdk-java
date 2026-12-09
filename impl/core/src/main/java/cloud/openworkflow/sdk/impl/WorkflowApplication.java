@@ -186,7 +186,7 @@ public class WorkflowApplication implements AutoCloseable {
   }
 
   public Collection<WorkflowExecutionCompletableListener> listeners() {
-    return this.listenersByPriority.stream().flatMap(x -> x.stream()).toList();
+    return this.listenersByPriority.stream().flatMap(Collection::stream).toList();
   }
 
   public Collection<EventPublisher> eventPublishers() {
@@ -263,7 +263,7 @@ public class WorkflowApplication implements AutoCloseable {
         loadFromServiceLoader(CallableTaskProxyBuilder.class);
     private ResourceLoaderFactory resourceLoaderFactory = DefaultResourceLoaderFactory.get();
     private SchemaValidatorFactory schemaValidatorFactory;
-    private WorkflowPositionFactory positionFactory = () -> new QueueWorkflowPosition();
+    private WorkflowPositionFactory positionFactory = QueueWorkflowPosition::new;
     private WorkflowInstanceIdFactory idFactory;
     private WorkflowScheduler scheduler;
     private ExecutorServiceFactory executorFactory;
@@ -512,7 +512,7 @@ public class WorkflowApplication implements AutoCloseable {
       }
       if (taskFactory == null) {
         taskFactory =
-            loadFirst(TaskExecutorFactory.class).orElseGet(() -> DefaultTaskExecutorFactory.get());
+            loadFirst(TaskExecutorFactory.class).orElseGet(DefaultTaskExecutorFactory::get);
       }
       ServiceLoader.load(EventPublisher.class).forEach(e -> eventPublishers.add(e));
       if (eventConsumer == null) {
@@ -559,8 +559,7 @@ public class WorkflowApplication implements AutoCloseable {
       listeners.add(schedulerListener);
 
       if (configManager == null) {
-        configManager =
-            loadFirst(ConfigManager.class).orElseGet(() -> new SystemPropertyConfigManager());
+        configManager = loadFirst(ConfigManager.class).orElseGet(SystemPropertyConfigManager::new);
       }
       if (secretManager == null) {
         secretManager =
@@ -568,13 +567,13 @@ public class WorkflowApplication implements AutoCloseable {
       }
       if (templateResolver == null) {
         templateResolver =
-            loadFirst(URITemplateResolver.class).orElseGet(() -> new JdkURITemplateResolver());
+            loadFirst(URITemplateResolver.class).orElseGet(JdkURITemplateResolver::new);
       }
       functionReader = loadFirst(FunctionReader.class);
       if (cloudEventPredicateFactory == null) {
         cloudEventPredicateFactory =
             loadFirst(CloudEventPredicateFactory.class)
-                .orElseGet(() -> new DefaultCloudEventPredicateFactory());
+                .orElseGet(DefaultCloudEventPredicateFactory::new);
       }
       if (lifeCycleCloudEventFactory == null) {
         lifeCycleCloudEventFactory = new DefaultLifeCycleCloudEventFactory();
@@ -604,7 +603,7 @@ public class WorkflowApplication implements AutoCloseable {
       if (httpTransportFactory == null) {
         httpTransportFactory =
             loadFirst(WorkflowHttpTransportFactory.class)
-                .orElseGet(() -> new DefaultHttpTransportFactory());
+                .orElseGet(DefaultHttpTransportFactory::new);
       }
       WorkflowApplication app = new WorkflowApplication(this);
       return app;

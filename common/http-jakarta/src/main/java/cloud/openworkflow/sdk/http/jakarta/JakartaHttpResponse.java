@@ -32,14 +32,17 @@ public class JakartaHttpResponse<T> implements WorkflowHttpResponse<T> {
     this.converter = Objects.requireNonNull(converter);
   }
 
+  @Override
   public int status() {
     return response.getStatus();
   }
 
+  @Override
   public byte[] body() {
     return response.hasEntity() ? response.readEntity(byte[].class) : null;
   }
 
+  @Override
   public Map<String, List<Object>> headers() {
     return response.getHeaders();
   }
@@ -74,6 +77,7 @@ public class JakartaHttpResponse<T> implements WorkflowHttpResponse<T> {
     return converter.response(response);
   }
 
+  @Override
   public void close() {
     response.close();
   }

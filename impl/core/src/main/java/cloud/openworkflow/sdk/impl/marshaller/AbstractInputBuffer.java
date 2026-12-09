@@ -43,7 +43,7 @@ public abstract class AbstractInputBuffer implements WorkflowInputBuffer {
   @Override
   public Map<String, Object> readMap() {
     int size = readInt();
-    Map<String, Object> map = new LinkedHashMap<String, Object>(size);
+    Map<String, Object> map = new LinkedHashMap<>(size);
     while (size-- > 0) {
       map.put(readString(), readObject());
     }

@@ -42,52 +42,52 @@ public class MarshallingUtils {
   private MarshallingUtils() {}
 
   public static byte[] writeInstant(WorkflowBufferFactory factory, Instant instant) {
-    return writeValue(factory, instant, (b, v) -> b.writeInstant(v));
+    return writeValue(factory, instant, WorkflowOutputBuffer::writeInstant);
   }
 
   public static <T extends Enum<T>> byte[] writeEnum(
       WorkflowBufferFactory factory, T enumInstance) {
-    return writeValue(factory, enumInstance, (b, v) -> b.writeEnum(v));
+    return writeValue(factory, enumInstance, WorkflowOutputBuffer::writeEnum);
   }
 
   public static byte[] writeModel(WorkflowBufferFactory factory, WorkflowModel model) {
-    return writeValue(factory, model, (b, v) -> b.writeObject(v));
+    return writeValue(factory, model, WorkflowOutputBuffer::writeObject);
   }
 
   public static byte[] writeObject(WorkflowBufferFactory factory, Object object) {
-    return writeValue(factory, object, (b, v) -> b.writeObject(v));
+    return writeValue(factory, object, WorkflowOutputBuffer::writeObject);
   }
 
   public static byte[] writeShort(WorkflowBufferFactory factory, short value) {
-    return writeValue(factory, value, (b, v) -> b.writeShort(v));
+    return writeValue(factory, value, WorkflowOutputBuffer::writeShort);
   }
 
   public static byte[] writeInt(WorkflowBufferFactory factory, int value) {
-    return writeValue(factory, value, (b, v) -> b.writeInt(v));
+    return writeValue(factory, value, WorkflowOutputBuffer::writeInt);
   }
 
   public static byte[] writeFloat(WorkflowBufferFactory factory, float value) {
-    return writeValue(factory, value, (b, v) -> b.writeFloat(v));
+    return writeValue(factory, value, WorkflowOutputBuffer::writeFloat);
   }
 
-  public static byte[] writeDouble(WorkflowBufferFactory factory, int value) {
-    return writeValue(factory, value, (b, v) -> b.writeDouble(v));
+  public static byte[] writeDouble(WorkflowBufferFactory factory, double value) {
+    return writeValue(factory, value, WorkflowOutputBuffer::writeDouble);
   }
 
   public static byte[] writeBoolean(WorkflowBufferFactory factory, boolean value) {
-    return writeValue(factory, value, (b, v) -> b.writeBoolean(v));
+    return writeValue(factory, value, WorkflowOutputBuffer::writeBoolean);
   }
 
   public static byte[] writeString(WorkflowBufferFactory factory, String value) {
-    return writeValue(factory, value, (b, v) -> b.writeString(v));
+    return writeValue(factory, value, WorkflowOutputBuffer::writeString);
   }
 
   public static byte[] writeOffsetDateTime(WorkflowBufferFactory factory, OffsetDateTime value) {
-    return writeValue(factory, value, (b, v) -> b.writeOffsetDateTime(v));
+    return writeValue(factory, value, WorkflowOutputBuffer::writeOffsetDateTime);
   }
 
   public static byte[] writeURI(WorkflowBufferFactory factory, URI value) {
-    return writeValue(factory, value, (b, v) -> b.writeURI(v));
+    return writeValue(factory, value, WorkflowOutputBuffer::writeURI);
   }
 
   public static byte[] writeCloudEventExtensions(WorkflowBufferFactory factory, CloudEvent event) {
@@ -172,7 +172,7 @@ public class MarshallingUtils {
   }
 
   public static Object readObject(WorkflowBufferFactory factory, byte[] value) {
-    return readValue(factory, value, b -> b.readObject());
+    return readValue(factory, value, WorkflowInputBuffer::readObject);
   }
 
   public static Instant readInstant(WorkflowBufferFactory factory, byte[] value) {

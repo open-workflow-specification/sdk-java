@@ -45,7 +45,7 @@ public class WorkflowAdditionalObjectTest {
       implements WorkflowAdditionalObject<Integer> {
     @Override
     public Integer apply(WorkflowContextData workflowContext, TaskContextData taskContext) {
-      return Integer.valueOf((int) taskContext.retryAttempt());
+      return Integer.valueOf(taskContext.retryAttempt());
     }
   }
 

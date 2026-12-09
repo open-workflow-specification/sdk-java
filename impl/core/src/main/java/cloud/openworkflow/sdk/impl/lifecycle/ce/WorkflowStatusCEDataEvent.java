@@ -81,11 +81,10 @@ public class WorkflowStatusCEDataEvent extends WorkflowCEData {
 
   @Override
   public boolean equals(Object obj) {
-    if (this == obj) return true;
-    if (obj == null) return false;
-    if (!super.equals(obj)) return false;
-    if (getClass() != obj.getClass()) return false;
-    WorkflowStatusCEDataEvent other = (WorkflowStatusCEDataEvent) obj;
-    return Objects.equals(status, other.status) && Objects.equals(updatedAt, other.updatedAt);
+    return this == obj
+        || super.equals(obj)
+            && obj instanceof WorkflowStatusCEDataEvent other
+            && Objects.equals(status, other.status)
+            && Objects.equals(updatedAt, other.updatedAt);
   }
 }

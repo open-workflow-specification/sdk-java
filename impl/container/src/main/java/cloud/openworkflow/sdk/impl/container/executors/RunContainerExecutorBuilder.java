@@ -50,8 +50,9 @@ public class RunContainerExecutorBuilder implements RunnableTaskBuilder<RunConta
     if (lifetime != null) {
       policy = lifetime.getCleanup();
       TimeoutAfter afterTimeout = lifetime.getAfter();
-      if (afterTimeout != null)
+      if (afterTimeout != null) {
         timeout = WorkflowUtils.fromTimeoutAfter(definition.application(), afterTimeout);
+      }
     }
     return new ContainerRunner(
         propertySetters, Optional.ofNullable(timeout), policy, container.getImage());

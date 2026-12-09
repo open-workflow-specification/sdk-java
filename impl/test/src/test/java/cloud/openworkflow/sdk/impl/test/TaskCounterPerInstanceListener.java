@@ -57,6 +57,7 @@ public class TaskCounterPerInstanceListener implements WorkflowExecutionListener
 
   private Map<String, TaskCounter> taskCounter = new ConcurrentHashMap<>();
 
+  @Override
   public void onTaskStarted(TaskStartedEvent ev) {
     taskCounter(ev).incStarted();
   }
@@ -69,10 +70,12 @@ public class TaskCounterPerInstanceListener implements WorkflowExecutionListener
     return taskCounter.computeIfAbsent(instanceId, k -> new TaskCounter());
   }
 
+  @Override
   public void onTaskCompleted(TaskCompletedEvent ev) {
     taskCounter(ev).incCompleted();
   }
 
+  @Override
   public void onTaskRetried(TaskRetriedEvent ev) {
     taskCounter(ev).incRetried();
   }

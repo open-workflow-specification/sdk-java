@@ -24,7 +24,7 @@ public record WorkflowDescriptor<T extends TaskBase>(
     String id, Workflow definition, WorkflowModel input, DateTimeDescriptor startedAt) {
 
   public static <T extends TaskBase> WorkflowDescriptor<T> of(WorkflowContext context) {
-    return new WorkflowDescriptor<T>(
+    return new WorkflowDescriptor<>(
         context.instance().id(),
         context.definition().workflow(),
         context.instance().input(),

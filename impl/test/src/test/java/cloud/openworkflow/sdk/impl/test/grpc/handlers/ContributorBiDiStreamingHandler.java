@@ -25,7 +25,7 @@ public class ContributorBiDiStreamingHandler extends BiDirectionalStreamingImplB
   public StreamObserver<Contributors.AddContributionRequest> createContributor(
       StreamObserver<Contributors.AddContributionResponse> responseObserver) {
 
-    return new StreamObserver<Contributors.AddContributionRequest>() {
+    return new StreamObserver<>() {
       @Override
       public void onNext(Contributors.AddContributionRequest value) {
         for (int i = 0; i < 5; i++) {

@@ -19,5 +19,6 @@ import java.util.function.Supplier;
 
 public interface StreamSupplier extends Supplier<String>, AutoCloseable {
 
+  @Override
   default void close() {}
 }

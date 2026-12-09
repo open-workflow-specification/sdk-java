@@ -64,7 +64,7 @@ class SchedulerListener implements WorkflowExecutionCompletableListener {
 
   @Override
   public void close() {
-    cancellableMap.values().forEach(c -> c.cancel());
+    cancellableMap.values().forEach(Cancellable::cancel);
     cancellableMap.clear();
     afterMap.clear();
   }

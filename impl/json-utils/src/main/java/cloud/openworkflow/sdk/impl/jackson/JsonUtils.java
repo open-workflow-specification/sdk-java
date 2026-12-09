@@ -102,7 +102,7 @@ public class JsonUtils {
       case null -> NullNode.instance;
       case JsonNode value -> value;
       case Boolean value -> BooleanNode.valueOf(value);
-      case String value -> fromString((String) value);
+      case String value -> fromString(value);
       case Short value -> new ShortNode(value);
       case Integer value -> new IntNode(value);
       case Long value -> new LongNode(value);

@@ -29,6 +29,7 @@ public abstract class ObjectExpressionFactory extends AbstractExpressionFactory 
 
   protected abstract ObjectExpression buildExpression(String expression);
 
+  @Override
   protected ObjectExpression buildExpression(ExpressionDescriptor desc) {
     if (desc.asString() != null) {
       ObjectExpression expression = buildExpression(desc.asString());

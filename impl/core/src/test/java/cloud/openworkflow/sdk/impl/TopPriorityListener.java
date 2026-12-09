@@ -18,6 +18,7 @@ package cloud.openworkflow.sdk.impl;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowExecutionCompletableListener;
 
 public class TopPriorityListener implements WorkflowExecutionCompletableListener {
+  @Override
   public int priority() {
     return DEFAULT_PRIORITY - 1;
   }

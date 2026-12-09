@@ -66,11 +66,9 @@ public class TaskCancelledCEData extends TaskCEData {
 
   @Override
   public boolean equals(Object obj) {
-    if (this == obj) return true;
-    if (obj == null) return false;
-    if (!super.equals(obj)) return false;
-    if (getClass() != obj.getClass()) return false;
-    TaskCancelledCEData other = (TaskCancelledCEData) obj;
-    return Objects.equals(cancelledAt, other.cancelledAt);
+    return this == obj
+        || super.equals(obj)
+            && obj instanceof TaskCancelledCEData other
+            && Objects.equals(cancelledAt, other.cancelledAt);
   }
 }

@@ -52,6 +52,7 @@ public interface WorkflowModelCollection extends WorkflowModel, Collection<Workf
     return Optional.empty();
   }
 
+  @Override
   default Optional<Map<String, Object>> asMap() {
     return Optional.empty();
   }

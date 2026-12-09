@@ -55,6 +55,7 @@ public class HttpResource implements ExternalResourceHandler {
         WorkflowHttpHelper.byteValidationFunction);
   }
 
+  @Override
   public String name() {
     if (name == null) {
       try {
@@ -96,9 +97,12 @@ public class HttpResource implements ExternalResourceHandler {
 
   @Override
   public boolean equals(Object obj) {
-    if (this == obj) return true;
-    if (obj == null) return false;
-    if (getClass() != obj.getClass()) return false;
+    if (this == obj) {
+      return true;
+    }
+    if ((obj == null) || (getClass() != obj.getClass())) {
+      return false;
+    }
     HttpResource other = (HttpResource) obj;
     return Objects.equals(url, other.url);
   }

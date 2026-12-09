@@ -153,10 +153,10 @@ public class JQExpression implements ObjectExpression {
     if (variables.isEmpty()) {
       variables = workflowVariables;
     } else {
-      variables = new HashSet<String>(variables);
+      variables = new HashSet<>(variables);
       variables.addAll(workflowVariables);
     }
-    return new EnvironmentImpl<JsonNode>(
+    return new EnvironmentImpl<>(
         environment.getJsonProvider(),
         environment.getJqVersion(),
         environment.getModuleLoaders(),

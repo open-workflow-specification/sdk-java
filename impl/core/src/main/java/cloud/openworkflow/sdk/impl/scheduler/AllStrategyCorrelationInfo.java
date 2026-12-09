@@ -33,5 +33,6 @@ public interface AllStrategyCorrelationInfo extends AutoCloseable {
   default void addMetadata(
       WorkflowInstance instance, Map<EventRegistrationBuilder, CloudEvent> events) {}
 
+  @Override
   default void close() {}
 }

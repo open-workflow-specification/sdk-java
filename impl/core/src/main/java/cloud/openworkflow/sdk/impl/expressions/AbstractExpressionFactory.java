@@ -25,16 +25,19 @@ import java.util.Map;
 
 public abstract class AbstractExpressionFactory implements ExpressionFactory {
 
+  @Override
   public WorkflowValueResolver<OffsetDateTime> resolveDate(ExpressionDescriptor desc) {
     ObjectExpression expr = buildExpression(desc);
     return (w, t, m) -> toDate(expr.eval(w, t, m));
   }
 
+  @Override
   public WorkflowValueResolver<CloudEventData> resolveCE(ExpressionDescriptor desc) {
     ObjectExpression expr = buildExpression(desc);
     return (w, t, m) -> toCloudEventData(expr.eval(w, t, m));
   }
 
+  @Override
   public WorkflowValueResolver<Map<String, Object>> resolveMap(ExpressionDescriptor desc) {
     ObjectExpression expr = buildExpression(desc);
     return (w, t, m) -> toMap(expr.eval(w, t, m));
@@ -80,6 +83,7 @@ public abstract class AbstractExpressionFactory implements ExpressionFactory {
   protected abstract Collection<?> toCollection(Object obj);
 
   // this prevents two objects of the same class to be added to ExpressionFactory list
+  @Override
   public boolean equals(Object obj) {
     return obj != null && obj.getClass().equals(this.getClass());
   }

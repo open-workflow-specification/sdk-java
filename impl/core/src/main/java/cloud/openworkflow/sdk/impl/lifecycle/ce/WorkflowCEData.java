@@ -63,10 +63,10 @@ public class WorkflowCEData {
 
   @Override
   public boolean equals(Object obj) {
-    if (this == obj) return true;
-    if (obj == null) return false;
-    if (getClass() != obj.getClass()) return false;
-    WorkflowCEData other = (WorkflowCEData) obj;
-    return Objects.equals(definition, other.definition) && Objects.equals(name, other.name);
+    return this == obj
+        || obj instanceof WorkflowCEData other
+            && getClass() == other.getClass()
+            && Objects.equals(definition, other.definition)
+            && Objects.equals(name, other.name);
   }
 }
