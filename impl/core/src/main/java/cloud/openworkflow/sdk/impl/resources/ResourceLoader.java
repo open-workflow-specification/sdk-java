@@ -104,7 +104,7 @@ public abstract class ResourceLoader implements AutoCloseable {
     return loadURI(uri, function, null, null, null).join();
   }
 
-  protected abstract <T> CompletableFuture<T> loadURI(
+  public abstract <T> CompletableFuture<T> loadURI(
       URI uri,
       ResourceContentConverter<T> function,
       WorkflowAuthProvider auth,

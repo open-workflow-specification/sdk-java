@@ -74,7 +74,7 @@ public class DefaultResourceLoader extends ResourceLoader {
   }
 
   @Override
-  protected <T> CompletableFuture<T> loadURI(
+  public <T> CompletableFuture<T> loadURI(
       URI uri,
       ResourceContentConverter<T> function,
       WorkflowAuthProvider auth,
