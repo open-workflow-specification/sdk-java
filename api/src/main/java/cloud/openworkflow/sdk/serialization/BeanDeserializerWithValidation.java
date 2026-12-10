@@ -17,8 +17,6 @@ package cloud.openworkflow.sdk.serialization;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
-import jakarta.validation.Validation;
-import jakarta.validation.Validator;
 import java.util.Set;
 import tools.jackson.core.JsonParser;
 import tools.jackson.databind.DeserializationContext;
@@ -26,15 +24,12 @@ import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.deser.std.DelegatingDeserializer;
 
 public class BeanDeserializerWithValidation extends DelegatingDeserializer {
-  private static final Validator validator =
-      Validation.buildDefaultValidatorFactory().getValidator();
-
   protected BeanDeserializerWithValidation(ValueDeserializer<?> delegatee) {
     super(delegatee);
   }
 
   private <T> void validate(T t) {
-    Set<ConstraintViolation<T>> violations = validator.validate(t);
+    Set<ConstraintViolation<T>> violations = ValidatorProvider.validator().validate(t);
     if (!violations.isEmpty()) {
       throw new ConstraintViolationException(violations);
     }
