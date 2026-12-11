@@ -26,6 +26,8 @@ import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModelFactory;
 import cloud.openworkflow.sdk.impl.WorkflowPredicate;
+import cloud.openworkflow.sdk.impl.WorkflowUtils;
+import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
 import cloud.openworkflow.sdk.impl.expressions.ExpressionDescriptor;
 import io.cloudevents.CloudEvent;
 import io.cloudevents.CloudEventData;
@@ -117,7 +119,7 @@ public class DefaultCloudEventPredicate implements CloudEventPredicate {
                 .buildPredicate(ExpressionDescriptor.from(dataSchema.getExpressionDataSchema()));
         return (s, w, t) -> evalExpr(app.modelFactory(), expr, toString(s), w, t);
       } else if (dataSchema.getLiteralDataSchema() != null) {
-        return templateFilter(dataSchema.getLiteralDataSchema());
+        return templateFilter(dataSchema.getLiteralDataSchema(), app);
       }
     }
     return isTrue();
@@ -135,17 +137,16 @@ public class DefaultCloudEventPredicate implements CloudEventPredicate {
                 .buildPredicate(ExpressionDescriptor.from(source.getRuntimeExpression()));
         return (s, w, t) -> evalExpr(app.modelFactory(), expr, toString(s), w, t);
       } else if (source.getUriTemplate() != null) {
-        return templateFilter(source.getUriTemplate());
+        return templateFilter(source.getUriTemplate(), app);
       }
     }
     return isTrue();
   }
 
-  private CloudEventAttrPredicate<URI> templateFilter(UriTemplate template) {
-    if (template.getLiteralUri() != null) {
-      return (u, w, t) -> Objects.equals(u, template.getLiteralUri());
-    }
-    throw new UnsupportedOperationException("Template not supported here yet");
+  private CloudEventAttrPredicate<URI> templateFilter(
+      UriTemplate template, WorkflowApplication app) {
+    WorkflowValueResolver<URI> uriSuplier = WorkflowUtils.getURISupplier(app, template);
+    return (u, w, t) -> Objects.equals(u, uriSuplier.apply(w, t));
   }
 
   private <T> String toString(T uri) {
