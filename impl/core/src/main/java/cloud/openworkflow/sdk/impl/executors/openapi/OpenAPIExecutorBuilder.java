@@ -51,7 +51,12 @@ public class OpenAPIExecutorBuilder implements CallableTaskBuilder<CallOpenAPI> 
         new OpenAPIExecutor(
             reader,
             with.getOperationId(),
-            resource,
+            definition.resourceLoader().uriSupplier(resource.getEndpoint()),
+            definition
+                .application()
+                .authProviderFactory()
+                .authFromEndpoint(definition, resource.getEndpoint().getEndpointConfiguration())
+                .orElse(null),
             parameters,
             WorkflowUtils.buildAuthProvider(definition, with.getAuthentication()),
             with.isRedirect());

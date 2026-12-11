@@ -15,7 +15,6 @@
  */
 package cloud.openworkflow.sdk.impl.executors.openapi;
 
-import cloud.openworkflow.sdk.api.types.ExternalResource;
 import cloud.openworkflow.sdk.http.WorkflowHttpRequestInfo.Builder;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
@@ -37,24 +36,28 @@ import java.util.concurrent.CompletableFuture;
 class OpenAPIExecutor implements CallableTask {
 
   private final String operationId;
-  private final ExternalResource resource;
+
+  private final WorkflowAuthProvider resourceAuthProvider;
+  private final WorkflowValueResolver<URI> resourceURISupplier;
   private final WorkflowValueResolver<Map<String, Object>> parameters;
   private final UnifiedOpenAPIReader openAPIReader;
-  private WorkflowAuthProvider authProvider;
+  private WorkflowAuthProvider callAuthProvider;
   private boolean redirect;
 
   OpenAPIExecutor(
       UnifiedOpenAPIReader openAPIReader,
       String operationId,
-      ExternalResource resource,
+      WorkflowValueResolver<URI> uriSupplier,
+      WorkflowAuthProvider resourceAuthProvider,
       WorkflowValueResolver<Map<String, Object>> parameters,
       WorkflowAuthProvider auth,
       boolean redirect) {
     this.openAPIReader = openAPIReader;
     this.operationId = operationId;
-    this.resource = resource;
+    this.resourceURISupplier = uriSupplier;
+    this.resourceAuthProvider = resourceAuthProvider;
     this.parameters = parameters;
-    this.authProvider = auth;
+    this.callAuthProvider = auth;
     this.redirect = redirect;
   }
 
@@ -63,16 +66,18 @@ class OpenAPIExecutor implements CallableTask {
       WorkflowContext workflowContext, TaskContext taskContext, WorkflowModel input) {
     WorkflowDefinition definition = workflowContext.definition();
     WorkflowApplication app = definition.application();
+    URI uri = resourceURISupplier.apply(workflowContext, taskContext, input);
     return definition
         .resourceLoader()
-        .load(resource, openAPIReader::read, workflowContext, taskContext, input)
+        .loadURI(uri, openAPIReader::read, resourceAuthProvider, workflowContext, taskContext)
         .thenApply(u ->
             new OpenAPIClient<WorkflowModel>(
                 u, operationId, app.modelFactory()::from, app.templateResolver()))
-        .thenCompose(client -> execute(client, workflowContext, taskContext, input));
+        .thenCompose(client -> execute(uri, client, workflowContext, taskContext, input));
   }
 
   private CompletableFuture<WorkflowModel> execute(
+      URI uri,
       OpenAPIClient<WorkflowModel> openApiClient,
       WorkflowContext workflowContext,
       TaskContext taskContext,
@@ -82,11 +87,11 @@ class OpenAPIExecutor implements CallableTask {
     Builder<WorkflowModel> httpInfo =
         openApiClient.createRequest(resolvedParameters).redirect(redirect);
     WorkflowApplication app = workflowContext.definition().application();
-    Iterator<URI> servers = openApiClient.servers(null).iterator();
+    Iterator<URI> servers = openApiClient.servers(uri).iterator();
     CompletableFuture<WorkflowModel> future =
         WorkflowHttpHelper.executeRequest(
             httpInfo,
-            authProvider,
+            callAuthProvider,
             servers.next(),
             app,
             workflowContext,
@@ -97,12 +102,12 @@ class OpenAPIExecutor implements CallableTask {
       URI server = servers.next();
       future =
           future.exceptionallyCompose(__ -> {
-            if (authProvider != null) {
+            if (callAuthProvider != null) {
               httpInfo.header(AuthUtils.AUTH_HEADER_NAME, null);
             }
             return WorkflowHttpHelper.executeRequest(
                 httpInfo,
-                authProvider,
+                callAuthProvider,
                 server,
                 app,
                 workflowContext,

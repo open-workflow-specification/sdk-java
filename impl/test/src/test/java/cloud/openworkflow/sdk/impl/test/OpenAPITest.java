@@ -310,6 +310,50 @@ public class OpenAPITest {
 
   @ParameterizedTest(autoCloseArguments = false)
   @MethodSource("applications")
+  public void testOpenAPIWithRelativeServerURI(WorkflowApplication app) throws Exception {
+    Workflow workflow =
+        readWorkflowFromClasspath("workflows-samples/openapi/get-item-relative-server.yaml");
+
+    Buffer schema = new Buffer();
+    try (InputStream is =
+        OpenAPITest.class.getResourceAsStream("/schema/openapi/openapi-relative-server.yaml")) {
+      schema.write(is.readAllBytes());
+    }
+    restServer.enqueue(
+        new MockResponse()
+            .setBody(schema)
+            .setHeader("Content-Type", "application/yaml")
+            .setResponseCode(200));
+
+    restServer.enqueue(
+        new MockResponse()
+            .setBody(
+                "{\"success\": true, \"data\": {\"id\": \"item123\", \"name\": \"Test Item\"}}")
+            .setHeader("Content-Type", "application/json")
+            .setResponseCode(200));
+
+    Map<String, Object> result =
+        app.workflowDefinition(workflow).instance().start().get().asMap().orElseThrow();
+
+    RecordedRequest schemaRequest = restServer.takeRequest();
+    assertThat(schemaRequest.getMethod()).isEqualTo("GET");
+    assertThat(schemaRequest.getPath()).isEqualTo("/schema/openapi-relative-server.yaml");
+
+    RecordedRequest restRequest = restServer.takeRequest();
+    assertThat(restRequest.getMethod()).isEqualTo("GET");
+    // Verify that the relative server URL (/api/v2) was resolved against the document URI
+    // The document is at http://127.0.0.1:8886/schema/openapi-relative-server.yaml
+    // So the relative server /api/v2 should resolve to http://127.0.0.1:8886/api/v2
+    assertThat(restRequest.getPath()).isEqualTo("/api/v2/items/item123");
+
+    assertThat(result.get("success")).isEqualTo(true);
+    Map<String, Object> data = (Map<String, Object>) result.get("data");
+    assertThat(data.get("id")).isEqualTo("item123");
+    assertThat(data.get("name")).isEqualTo("Test Item");
+  }
+
+  @ParameterizedTest(autoCloseArguments = false)
+  @MethodSource("applications")
   public void testOpenAPIGetWithPositiveResponseAndVars(WorkflowApplication app) throws Exception {
     Workflow workflow =
         readWorkflowFromClasspath("workflows-samples/openapi/get-user-get-request-vars.yaml");
