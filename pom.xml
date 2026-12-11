@@ -59,7 +59,7 @@
         <version.maven>3.10.2</version.maven>
 
         <!-- Plugin versions, please keep in alphabetical order -->
-        <version.buildnumber.plugin>3.4.0</version.buildnumber.plugin>
+        <version.buildnumber.plugin>3.4.1</version.buildnumber.plugin>
         <version.checkstyle.plugin>3.6.0</version.checkstyle.plugin>
 
         <version.com.diffplug.spotless>3.12.0</version.com.diffplug.spotless>
@@ -92,7 +92,7 @@
         <version.com.networknt>3.0.9</version.com.networknt>
         <version.com.squareup.okhttp3.mockwebserver>5.5.1</version.com.squareup.okhttp3.mockwebserver>
         <version.io.cloudevents>5.1.0</version.io.cloudevents>
-        <version.io.github.classgraph.classgraph>4.8.200</version.io.github.classgraph.classgraph>
+        <version.io.github.classgraph.classgraph>4.8.201</version.io.github.classgraph.classgraph>
         <version.jakarta.validation>3.1.1</version.jakarta.validation>
         <version.jsonassert>1.5.2</version.jsonassert>
         <version.org.assertj>3.27.7</version.org.assertj>
