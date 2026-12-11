@@ -10,6 +10,7 @@
 	<name>Open Workflow :: Common</name>
 	<modules>
 		<module>api</module>
+		<module>grpc</module>
 		<module>http</module>
 		<module>http-jakarta</module>
 		<module>openapi</module>
