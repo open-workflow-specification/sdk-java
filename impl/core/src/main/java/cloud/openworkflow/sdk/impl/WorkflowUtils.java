@@ -286,7 +286,9 @@ public class WorkflowUtils {
       return (w, t, n) ->
           application
               .templateResolver()
-              .resolveTemplates(template.getLiteralUriTemplate(), n.asMap().orElse(Map.of()));
+              .resolveTemplates(
+                  template.getLiteralUriTemplate(),
+                  n == null ? Map.of() : n.asMap().orElse(Map.of()));
     }
     throw new IllegalArgumentException("Invalid uritemplate definition " + template);
   }
