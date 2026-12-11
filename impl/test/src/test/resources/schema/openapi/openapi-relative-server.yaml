@@ -1,0 +1,42 @@
+openapi: 3.0.3
+info:
+  title: Relative Server API
+  description: API for testing relative server URL resolution
+  version: 1.0.0
+
+servers:
+  - url: /api/v2
+    description: Relative server path
+
+paths:
+  /items/{itemId}:
+    get:
+      summary: Get item by ID
+      operationId: getItemRelative
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "item123"
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        example: "item123"
+                      name:
+                        type: string
+                        example: "Test Item"

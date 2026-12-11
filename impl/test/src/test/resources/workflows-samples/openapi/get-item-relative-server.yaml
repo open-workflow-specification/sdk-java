@@ -1,0 +1,15 @@
+document:
+  dsl: '1.0.0-alpha1'
+  namespace: test
+  name: get-item-relative-server
+  version: '1.0.0'
+do:
+  - getItem:
+      call: openapi
+      with:
+        document:
+          endpoint:
+            uri: http://127.0.0.1:8886/schema/openapi-relative-server.yaml
+        operationId: getItemRelative
+        parameters:
+          itemId: item123
