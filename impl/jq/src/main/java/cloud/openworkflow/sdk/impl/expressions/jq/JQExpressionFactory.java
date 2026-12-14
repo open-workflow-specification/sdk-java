@@ -23,10 +23,11 @@ import io.cloudevents.CloudEventData;
 import io.cloudevents.jackson3.JsonCloudEventData;
 import java.time.OffsetDateTime;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
-import net.thisptr.jackson.jq.v2.core.Environment;
 import net.thisptr.jackson.jq.v2.core.EnvironmentBuilder;
 import net.thisptr.jackson.jq.v2.core.version.Versions;
 import net.thisptr.jackson.jq.v2.json.impl.jackson3.Jackson3JsonProvider;
@@ -34,38 +35,25 @@ import tools.jackson.databind.JsonNode;
 
 public class JQExpressionFactory extends ObjectExpressionFactory {
 
-  private final Environment<JsonNode> environment;
+  private final EnvironmentBuilder<JsonNode> environmentBuilder;
+  private final Set<String> declaredVariables;
 
   public JQExpressionFactory() {
-    this(new DefaultEnvironmentSupplier());
+    this(() ->
+        EnvironmentBuilder.withDefaultLoaders(
+            new Jackson3JsonProvider(JsonUtils.mapper()), Versions.JQ_1_8_2));
   }
 
-  public JQExpressionFactory(Supplier<Environment<JsonNode>> scopeSupplier) {
-    this.environment =
-        Objects.requireNonNull(scopeSupplier, "scopeSupplier must be not null").get();
-  }
-
-  private static class DefaultEnvironmentSupplier implements Supplier<Environment<JsonNode>> {
-    private static class DefaultScope {
-      private static Environment<JsonNode> environment;
-
-      static {
-        environment =
-            EnvironmentBuilder.withDefaultLoaders(
-                    new Jackson3JsonProvider(JsonUtils.mapper()), Versions.JQ_1_8_2)
-                .build();
-      }
-    }
-
-    @Override
-    public Environment<JsonNode> get() {
-      return DefaultScope.environment;
-    }
+  public JQExpressionFactory(Supplier<EnvironmentBuilder<JsonNode>> builder) {
+    this.environmentBuilder =
+        Objects.requireNonNull(builder, "EnvironmentBuilder supplier must be not null").get();
+    this.declaredVariables = new HashSet<>();
   }
 
   @Override
   public ObjectExpression buildExpression(String expression) {
-    return new JQExpression(environment, ExpressionUtils.trimExpr(expression));
+    return new JQExpression(
+        environmentBuilder, declaredVariables, ExpressionUtils.trimExpr(expression));
   }
 
   @Override
@@ -90,6 +78,7 @@ public class JQExpressionFactory extends ObjectExpressionFactory {
             () -> new IllegalStateException("Cannot convert " + eval + " to OffseDateTime"));
   }
 
+  @SuppressWarnings("unchecked")
   @Override
   protected Map<String, Object> toMap(Object eval) {
     return (Map<String, Object>) JsonUtils.toJavaValue(eval);
