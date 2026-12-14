@@ -28,10 +28,9 @@ import cloud.openworkflow.sdk.impl.expressions.TaskDescriptor;
 import cloud.openworkflow.sdk.impl.expressions.WorkflowDescriptor;
 import cloud.openworkflow.sdk.impl.jackson.FunctionJsonNode;
 import cloud.openworkflow.sdk.impl.jackson.JsonUtils;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.thisptr.jackson.jq.v2.core.EnvironmentBuilder;
 import net.thisptr.jackson.jq.v2.core.JsonQuery;
 import net.thisptr.jackson.jq.v2.core.RuntimeBindings;
@@ -42,9 +41,8 @@ import tools.jackson.databind.node.ArrayNode;
 
 public class JQExpression implements ObjectExpression {
 
-  private final EnvironmentBuilder<JsonNode> environment;
+  private final Supplier<EnvironmentBuilder<JsonNode>> environmentFactory;
   private final String expr;
-  private final Set<String> declaredVariables;
   private JsonQuery<JsonNode> query;
 
   private static final String INPUT = "input";
@@ -63,10 +61,8 @@ public class JQExpression implements ObjectExpression {
 
   private static final String WORKFLOW = "workflow";
 
-  public JQExpression(
-      EnvironmentBuilder<JsonNode> environment, Set<String> declaredVariables, String expr) {
-    this.environment = environment;
-    this.declaredVariables = declaredVariables;
+  public JQExpression(Supplier<EnvironmentBuilder<JsonNode>> environment, String expr) {
+    this.environmentFactory = environment;
     this.expr = expr;
   }
 
@@ -76,13 +72,9 @@ public class JQExpression implements ObjectExpression {
     JsonNode node = modelToJson(model);
     RuntimeBindings<JsonNode> bindings = bindings(workflow, task);
     try {
-      Set<String> varNames = new HashSet<>(bindings.getVariables().keySet());
-      synchronized (declaredVariables) {
-        varNames.removeAll(declaredVariables);
-        declaredVariables.addAll(varNames);
-        varNames.forEach(environment::declareVariable);
-      }
       if (query == null) {
+        EnvironmentBuilder<JsonNode> environment = environmentFactory.get();
+        bindings.getVariables().keySet().forEach(environment::declareVariable);
         query = environment.build().compile(expr);
       }
       query.withRuntimeBindings(bindings).apply(node, output);

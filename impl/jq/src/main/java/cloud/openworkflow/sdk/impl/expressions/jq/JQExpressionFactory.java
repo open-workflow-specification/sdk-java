@@ -23,10 +23,8 @@ import io.cloudevents.CloudEventData;
 import io.cloudevents.jackson3.JsonCloudEventData;
 import java.time.OffsetDateTime;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Supplier;
 import net.thisptr.jackson.jq.v2.core.EnvironmentBuilder;
 import net.thisptr.jackson.jq.v2.core.version.Versions;
@@ -35,8 +33,7 @@ import tools.jackson.databind.JsonNode;
 
 public class JQExpressionFactory extends ObjectExpressionFactory {
 
-  private final EnvironmentBuilder<JsonNode> environmentBuilder;
-  private final Set<String> declaredVariables;
+  private final Supplier<EnvironmentBuilder<JsonNode>> environmentBuilder;
 
   public JQExpressionFactory() {
     this(() ->
@@ -46,14 +43,12 @@ public class JQExpressionFactory extends ObjectExpressionFactory {
 
   public JQExpressionFactory(Supplier<EnvironmentBuilder<JsonNode>> builder) {
     this.environmentBuilder =
-        Objects.requireNonNull(builder, "EnvironmentBuilder supplier must be not null").get();
-    this.declaredVariables = new HashSet<>();
+        Objects.requireNonNull(builder, "EnvironmentBuilder supplier must be not null");
   }
 
   @Override
   public ObjectExpression buildExpression(String expression) {
-    return new JQExpression(
-        environmentBuilder, declaredVariables, ExpressionUtils.trimExpr(expression));
+    return new JQExpression(environmentBuilder, ExpressionUtils.trimExpr(expression));
   }
 
   @Override
