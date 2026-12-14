@@ -60,7 +60,7 @@ public class DefaultResourceLoader extends ResourceLoader {
   private ExternalResourceHandler buildFromURI(URI uri, WorkflowAuthProvider auth) {
     String scheme = uri.getScheme();
     if (scheme == null || scheme.equalsIgnoreCase("file")) {
-      return fileResource(uri.getPath());
+      return fileResource(uri.isOpaque() ? uri.getSchemeSpecificPart() : uri.getPath());
     } else if (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https")) {
       return httpResource(handleURI(uri), auth);
     } else {
