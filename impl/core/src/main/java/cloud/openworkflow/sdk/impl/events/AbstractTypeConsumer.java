@@ -53,6 +53,8 @@ public abstract class AbstractTypeConsumer
 
   private Map<String, CloudEventConsumer> registrations = new ConcurrentHashMap<>();
 
+  private CloudEventConsumer allRegistrations = new CloudEventConsumer();
+
   @Override
   public TypeEventRegistrationBuilder listen(
       EventFilter register, WorkflowApplication application) {
@@ -156,18 +158,22 @@ public abstract class AbstractTypeConsumer
       Consumer<CloudEvent> ce,
       WorkflowContext workflow,
       TaskContext task) {
+    TypeEventRegistration registration =
+        new TypeEventRegistration(
+            builder.type(),
+            ce,
+            builder.cePredicate(),
+            builder.correlationPredicates(),
+            workflow,
+            task);
     if (builder.type() == null) {
-      registerToAll(ce);
-      return new TypeEventRegistration(null, ce, ALWAYS_TRUE, workflow, task);
+      synchronized (allRegistrations) {
+        if (allRegistrations.isEmpty()) {
+          registerToAll(allRegistrations);
+        }
+        allRegistrations.add(registration);
+      }
     } else {
-      TypeEventRegistration registration =
-          new TypeEventRegistration(
-              builder.type(),
-              ce,
-              builder.cePredicate(),
-              builder.correlationPredicates(),
-              workflow,
-              task);
       registrations
           .computeIfAbsent(
               registration.type(),
@@ -177,14 +183,19 @@ public abstract class AbstractTypeConsumer
                 return consumer;
               })
           .add(registration);
-      return registration;
     }
+    return registration;
   }
 
   @Override
   public void unregister(TypeEventRegistration registration) {
     if (registration.type() == null) {
-      unregisterFromAll();
+      synchronized (allRegistrations) {
+        allRegistrations.remove(registration);
+        if (allRegistrations.isEmpty()) {
+          unregisterFromAll();
+        }
+      }
     } else {
       registrations.computeIfPresent(
           registration.type(),
