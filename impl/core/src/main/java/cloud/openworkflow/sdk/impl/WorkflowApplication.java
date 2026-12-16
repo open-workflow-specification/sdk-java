@@ -62,6 +62,7 @@ import cloud.openworkflow.sdk.impl.scheduler.WorkflowScheduler;
 import cloud.openworkflow.sdk.impl.schema.SchemaValidator;
 import cloud.openworkflow.sdk.impl.schema.SchemaValidatorFactory;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -621,6 +622,15 @@ public class WorkflowApplication implements AutoCloseable {
   public WorkflowDefinition workflowDefinition(Workflow workflow) {
     return definitions.computeIfAbsent(
         WorkflowDefinitionId.of(workflow), k -> WorkflowDefinition.of(this, workflow));
+  }
+
+  /**
+   * Relative {@code file} endpoints are resolved against {@code baseDir}, falling back to the
+   * classpath. {@code baseDir} is ignored if the definition is already registered.
+   */
+  public WorkflowDefinition workflowDefinition(Workflow workflow, Path baseDir) {
+    return definitions.computeIfAbsent(
+        WorkflowDefinitionId.of(workflow), k -> WorkflowDefinition.of(this, workflow, baseDir));
   }
 
   @Override

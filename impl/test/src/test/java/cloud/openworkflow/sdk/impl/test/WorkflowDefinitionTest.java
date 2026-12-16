@@ -16,10 +16,13 @@
 package cloud.openworkflow.sdk.impl.test;
 
 import static cloud.openworkflow.sdk.api.WorkflowReader.readWorkflowFromClasspath;
+import static cloud.openworkflow.sdk.api.WorkflowReader.readWorkflowFromString;
 import static cloud.openworkflow.sdk.api.WorkflowReader.validation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import cloud.openworkflow.sdk.api.WorkflowFormat;
+import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.impl.ExecutorServiceFactory;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
@@ -28,7 +31,10 @@ import cloud.openworkflow.sdk.impl.WorkflowInstance;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowStatus;
 import cloud.openworkflow.sdk.impl.jackson.JsonUtils;
+import cloud.openworkflow.sdk.types.Errors;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Map;
@@ -40,6 +46,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -102,6 +109,67 @@ public class WorkflowDefinitionTest {
               createObjectNode("callNurse", "patientId", "John", "room", 1),
               createObjectNode("callDoctor", "patientId", "Smith", "room", 2));
     }
+  }
+
+  @Test
+  void testRelativeSchemaFromBaseDir(@TempDir Path dir) throws IOException {
+    Files.writeString(
+        dir.resolve("order-input.json"),
+        """
+        {
+          "type": "object",
+          "required": ["orderId"],
+          "properties": { "orderId": { "type": "string" } }
+        }
+        """);
+    // New application: both tests share the workflow id, which is cached per application
+    try (WorkflowApplication application = WorkflowApplication.builder().build()) {
+      WorkflowDefinition definition =
+          application.workflowDefinition(workflowWithInputSchema("order-input.json"), dir);
+      checkValidationError(definition);
+      assertThat(definition.instance(Map.of("orderId", "1")).start().join().asMap().orElseThrow())
+          .containsEntry("done", true);
+    }
+  }
+
+  @Test
+  void testRelativeSchemaFallsBackToClasspath(@TempDir Path dir) {
+    // New application: both tests share the workflow id, which is cached per application
+    try (WorkflowApplication application = WorkflowApplication.builder().build()) {
+      WorkflowDefinition definition =
+          application.workflowDefinition(workflowWithInputSchema("schema/searchquery.yaml"), dir);
+      checkValidationError(definition);
+      assertThat(definition.instance(Map.of("uid", "1")).start().join().asMap().orElseThrow())
+          .containsEntry("done", true);
+    }
+  }
+
+  private static void checkValidationError(WorkflowDefinition definition) {
+    WorkflowException exception =
+        catchThrowableOfType(WorkflowException.class, () -> definition.instance(Map.of()));
+    assertThat(exception).isNotNull();
+    assertThat(exception.getWorkflowError().type()).isEqualTo(Errors.VALIDATION.toString());
+  }
+
+  private static Workflow workflowWithInputSchema(String endpoint) {
+    return readWorkflowFromString(
+        """
+        document:
+          dsl: 1.0.0
+          namespace: test
+          name: base-dir-schema
+          version: 1.0.0
+        input:
+          schema:
+            resource:
+              endpoint: %s
+        do:
+          - noop:
+              set:
+                done: true
+        """
+            .formatted(endpoint),
+        WorkflowFormat.YAML);
   }
 
   private static Stream<Arguments> provideParameters() {

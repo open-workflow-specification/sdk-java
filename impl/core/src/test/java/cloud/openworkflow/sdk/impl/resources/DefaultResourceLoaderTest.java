@@ -23,9 +23,11 @@ import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModelFactory;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,6 +107,38 @@ public class DefaultResourceLoaderTest {
                     taskContext)
                 .get())
         .isEqualTo(TEST_CONTENT);
+  }
+
+  @Test
+  void testRelativePathFallsBackToClasspath()
+      throws ExecutionException, InterruptedException, IOException {
+    String classpathResource = "schema/openapi/petstore.json";
+    String expected;
+    try (InputStream is = getClass().getResourceAsStream("/" + classpathResource)) {
+      expected = new String(is.readAllBytes());
+    }
+    assertThat(
+            resourceLoader
+                .loadURI(
+                    URI.create(classpathResource),
+                    DefaultResourceLoaderTest::bytesToString,
+                    null,
+                    workflowContext,
+                    taskContext)
+                .get())
+        .isEqualTo(expected);
+  }
+
+  @Test
+  void testRelativePathNotFound() {
+    assertThat(
+            resourceLoader.loadURI(
+                URI.create("does-not-exist.json"),
+                DefaultResourceLoaderTest::bytesToString,
+                null,
+                workflowContext,
+                taskContext))
+        .failsWithin(Duration.ofSeconds(1));
   }
 
   @Test
