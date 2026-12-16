@@ -62,6 +62,7 @@ import cloud.openworkflow.sdk.impl.scheduler.WorkflowScheduler;
 import cloud.openworkflow.sdk.impl.schema.SchemaValidator;
 import cloud.openworkflow.sdk.impl.schema.SchemaValidatorFactory;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -621,6 +622,21 @@ public class WorkflowApplication implements AutoCloseable {
   public WorkflowDefinition workflowDefinition(Workflow workflow) {
     return definitions.computeIfAbsent(
         WorkflowDefinitionId.of(workflow), k -> WorkflowDefinition.of(this, workflow));
+  }
+
+  /**
+   * Loads a definition if not previously loaded.
+   *
+   * <p>Relative {@code file} URIs only make sense when the workflow has been loaded directly from
+   * the file system.
+   *
+   * @param workflow the workflow to load
+   * @param path optional location for relative resource paths used by the definition
+   * @return the workflow definition
+   */
+  public WorkflowDefinition workflowDefinition(Workflow workflow, Path path) {
+    return definitions.computeIfAbsent(
+        WorkflowDefinitionId.of(workflow), k -> WorkflowDefinition.of(this, workflow, path));
   }
 
   @Override
