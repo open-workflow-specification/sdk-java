@@ -29,6 +29,9 @@ import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
+import cloud.openworkflow.sdk.impl.expressions.ExpressionDescriptor;
+import cloud.openworkflow.sdk.impl.expressions.ExpressionFactory;
 import io.cloudevents.CloudEvent;
 import io.cloudevents.core.builder.CloudEventBuilder;
 import java.net.URI;
@@ -44,6 +47,7 @@ class DefaultCloudEventPredicateTest {
   private TaskContext taskContext;
   private URITemplateResolver templateResolver;
   private WorkflowModel workflowModel;
+  private ExpressionFactory expressionFactory;
 
   @BeforeEach
   void setUp() {
@@ -52,9 +56,22 @@ class DefaultCloudEventPredicateTest {
     taskContext = mock(TaskContext.class);
     templateResolver = mock(URITemplateResolver.class);
     workflowModel = mock(WorkflowModel.class);
+    expressionFactory = mock(ExpressionFactory.class);
 
     when(app.templateResolver()).thenReturn(templateResolver);
+
+    when(app.expressionFactory()).thenReturn(expressionFactory);
+
+    when(expressionFactory.resolveMap(org.mockito.ArgumentMatchers.any(ExpressionDescriptor.class)))
+        .thenAnswer(invocation -> {
+          @SuppressWarnings("unchecked")
+          Map<String, Object> map =
+              (Map<String, Object>) ((ExpressionDescriptor) invocation.getArgument(0)).asObject();
+          return (WorkflowValueResolver<Map<String, Object>>) (w, t, m) -> map;
+        });
+
     when(taskContext.input()).thenReturn(workflowModel);
+
     when(workflowModel.asMap()).thenReturn(Optional.of(Map.of()));
   }
 
@@ -234,6 +251,151 @@ class DefaultCloudEventPredicateTest {
         .build();
   }
 
+  @Test
+  void testExtensionAttributeMatch() {
+    EventProperties properties =
+        createEventPropertiesWithExtensions("com.example.order.placed", Map.of("tenant", "acme"));
+
+    CloudEvent event =
+        createCloudEventWithExtensions("com.example.order.placed", Map.of("tenant", "acme"));
+
+    assertThat(
+            new DefaultCloudEventPredicate(properties, app)
+                .test(event, workflowContext, taskContext))
+        .isTrue();
+  }
+
+  @Test
+  void testExtensionAttributeNoMatch() {
+    EventProperties properties =
+        createEventPropertiesWithExtensions("com.example.order.placed", Map.of("tenant", "acme"));
+
+    CloudEvent event =
+        createCloudEventWithExtensions("com.example.order.placed", Map.of("tenant", "other"));
+
+    assertThat(
+            new DefaultCloudEventPredicate(properties, app)
+                .test(event, workflowContext, taskContext))
+        .isFalse();
+  }
+
+  @Test
+  void testExtensionAttributeMissing() {
+    EventProperties properties =
+        createEventPropertiesWithExtensions("com.example.order.placed", Map.of("tenant", "acme"));
+
+    CloudEvent event = createCloudEvent("https://shop.example", "com.example.order.placed");
+
+    assertThat(
+            new DefaultCloudEventPredicate(properties, app)
+                .test(event, workflowContext, taskContext))
+        .isFalse();
+  }
+
+  @Test
+  void testMultipleExtensionAttributesMatch() {
+    EventProperties properties =
+        createEventPropertiesWithExtensions(
+            "com.example.order.placed", Map.of("tenant", "acme", "region", "us-east"));
+
+    CloudEvent event =
+        createCloudEventWithExtensions(
+            "com.example.order.placed", Map.of("tenant", "acme", "region", "us-east"));
+
+    assertThat(
+            new DefaultCloudEventPredicate(properties, app)
+                .test(event, workflowContext, taskContext))
+        .isTrue();
+  }
+
+  @Test
+  void testMultipleExtensionAttributesPartialMatch() {
+    EventProperties properties =
+        createEventPropertiesWithExtensions(
+            "com.example.order.placed", Map.of("tenant", "acme", "region", "us-east"));
+
+    CloudEvent event =
+        createCloudEventWithExtensions(
+            "com.example.order.placed", Map.of("tenant", "acme", "region", "eu-west"));
+
+    assertThat(
+            new DefaultCloudEventPredicate(properties, app)
+                .test(event, workflowContext, taskContext))
+        .isFalse();
+  }
+
+  @Test
+  void testExtensionAttributeWithTypeAndSourceFilters() {
+    mockUriTemplateResolution("https://shop.example/{tenant}", "https://shop.example/acme");
+
+    EventProperties properties =
+        createEventPropertiesWithTypeAndUriTemplate(
+                "com.example.order.placed", "https://shop.example/{tenant}")
+            .withAdditionalProperty("tenant", "acme");
+
+    CloudEvent event =
+        CloudEventBuilder.v1()
+            .withId("event-123")
+            .withType("com.example.order.placed")
+            .withSource(URI.create("https://shop.example/acme"))
+            .withExtension("tenant", "acme")
+            .build();
+
+    assertThat(
+            new DefaultCloudEventPredicate(properties, app)
+                .test(event, workflowContext, taskContext))
+        .isTrue();
+  }
+
+  @Test
+  void testExtensionAttributeWithAdditionalUnfilteredExtensions() {
+    EventProperties properties =
+        createEventPropertiesWithExtensions("com.example.order.placed", Map.of("tenant", "acme"));
+
+    CloudEvent event =
+        createCloudEventWithExtensions(
+            "com.example.order.placed",
+            Map.of("tenant", "acme", "region", "us-east", "traceparent", "00-trace-id"));
+
+    assertThat(
+            new DefaultCloudEventPredicate(properties, app)
+                .test(event, workflowContext, taskContext))
+        .as(
+            "Event with additional unfiltered extensions should match when all filtered extensions are present")
+        .isTrue();
+  }
+
+  @Test
+  void testExtensionAttributeWithAllFilters() {
+    mockUriTemplateResolution("https://shop.example/{tenant}", "https://shop.example/acme");
+
+    EventProperties properties =
+        createEventPropertiesWithAllFilters(
+                "event-123",
+                "https://shop.example/{tenant}",
+                "order-subject",
+                "application/json",
+                "com.example.order.placed")
+            .withAdditionalProperty("tenant", "acme")
+            .withAdditionalProperty("priority", "high");
+
+    CloudEvent event =
+        CloudEventBuilder.v1()
+            .withId("event-123")
+            .withType("com.example.order.placed")
+            .withSource(URI.create("https://shop.example/acme"))
+            .withSubject("order-subject")
+            .withDataContentType("application/json")
+            .withExtension("tenant", "acme")
+            .withExtension("priority", "high")
+            .build();
+
+    assertThat(
+            new DefaultCloudEventPredicate(properties, app)
+                .test(event, workflowContext, taskContext))
+        .isTrue();
+  }
+
   private CloudEvent createCloudEventWithAllAttributes(
       String id, String source, String subject, String contentType, String type) {
     return CloudEventBuilder.v1()
@@ -246,46 +408,54 @@ class DefaultCloudEventPredicateTest {
   }
 
   private EventProperties createEventPropertiesWithUriTemplate(String template) {
-    EventProperties properties = new EventProperties();
-    EventSource eventSource = new EventSource();
-    UriTemplate uriTemplate = new UriTemplate();
-    uriTemplate.setLiteralUriTemplate(template);
-    eventSource.setUriTemplate(uriTemplate);
-    properties.setSource(eventSource);
-    return properties;
+    UriTemplate uriTemplate = new UriTemplate().withLiteralUriTemplate(template);
+    EventSource eventSource = new EventSource().withUriTemplate(uriTemplate);
+    return new EventProperties().withSource(eventSource);
   }
 
   private EventProperties createEventPropertiesWithLiteralUri(String uri) {
-    EventProperties properties = new EventProperties();
-    EventSource eventSource = new EventSource();
-    UriTemplate uriTemplate = new UriTemplate();
-    uriTemplate.setLiteralUri(URI.create(uri));
-    eventSource.setUriTemplate(uriTemplate);
-    properties.setSource(eventSource);
-    return properties;
+    UriTemplate uriTemplate = new UriTemplate().withLiteralUri(URI.create(uri));
+    EventSource eventSource = new EventSource().withUriTemplate(uriTemplate);
+    return new EventProperties().withSource(eventSource);
   }
 
   private EventProperties createEventPropertiesWithType(String type) {
-    EventProperties properties = new EventProperties();
-    properties.setType(type);
-    return properties;
+    return new EventProperties().withType(type);
   }
 
   private EventProperties createEventPropertiesWithTypeAndUriTemplate(
       String type, String template) {
-    EventProperties properties = createEventPropertiesWithUriTemplate(template);
-    properties.setType(type);
-    return properties;
+    return createEventPropertiesWithUriTemplate(template).withType(type);
   }
 
   private EventProperties createEventPropertiesWithAllFilters(
       String id, String sourceTemplate, String subject, String contentType, String type) {
-    EventProperties properties = createEventPropertiesWithUriTemplate(sourceTemplate);
-    properties.setId(id);
-    properties.setSubject(subject);
-    properties.setDatacontenttype(contentType);
-    properties.setType(type);
+    return createEventPropertiesWithUriTemplate(sourceTemplate)
+        .withId(id)
+        .withSubject(subject)
+        .withDatacontenttype(contentType)
+        .withType(type);
+  }
+
+  private EventProperties createEventPropertiesWithExtensions(
+      String type, Map<String, Object> extensions) {
+    EventProperties properties = new EventProperties().withType(type);
+    extensions.forEach(properties::withAdditionalProperty);
     return properties;
+  }
+
+  private CloudEvent createCloudEventWithExtensions(String type, Map<String, Object> extensions) {
+    CloudEventBuilder builder =
+        CloudEventBuilder.v1()
+            .withId("event-123")
+            .withType(type)
+            .withSource(URI.create("https://shop.example"));
+
+    for (Map.Entry<String, Object> entry : extensions.entrySet()) {
+      builder.withExtension(entry.getKey(), String.valueOf(entry.getValue()));
+    }
+
+    return builder.build();
   }
 
   private void mockUriTemplateResolution(String template, String resolvedUri) {

@@ -64,13 +64,12 @@ public class DefaultCloudEventPredicate implements CloudEventPredicate {
     additionalFilter = additionalFilter(properties.getAdditionalProperties(), app);
   }
 
-  private CloudEventAttrPredicate<Map<String, Object>> additionalFilter(
+  protected CloudEventAttrPredicate<Map<String, Object>> additionalFilter(
       Map<String, Object> additionalProperties, WorkflowApplication app) {
     return additionalProperties != null && !additionalProperties.isEmpty()
         ? fromMap(
             app.modelFactory(),
-            app.expressionFactory()
-                .buildPredicate(ExpressionDescriptor.object(additionalProperties)))
+            app.expressionFactory().resolveMap(ExpressionDescriptor.object(additionalProperties)))
         : isTrue();
   }
 
@@ -80,8 +79,9 @@ public class DefaultCloudEventPredicate implements CloudEventPredicate {
   }
 
   private CloudEventAttrPredicate<Map<String, Object>> fromMap(
-      WorkflowModelFactory workflowModelFactory, WorkflowPredicate filter) {
-    return (d, w, t) -> filter.test(w, t, workflowModelFactory.from(d));
+      WorkflowModelFactory workflowModelFactory,
+      WorkflowValueResolver<Map<String, Object>> filter) {
+    return (d, w, t) -> d.entrySet().containsAll(filter.apply(w, t).entrySet());
   }
 
   private CloudEventAttrPredicate<CloudEventData> dataFilter(
