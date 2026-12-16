@@ -123,6 +123,7 @@ public class WorkflowApplication implements AutoCloseable {
   private final WorkflowHttpTransportFactory httpTransportFactory;
   private final Map<Class<?>, ServiceLoader<?>> servicesLoaded = new ConcurrentHashMap<>();
   private final Set<LifeCycleEventType> lifeCycleEventTypes;
+  private final Map<String, Object> correlations = new ConcurrentHashMap<>();
 
   private WorkflowApplication(Builder builder) {
     this.taskFactory = builder.taskFactory;
@@ -646,6 +647,10 @@ public class WorkflowApplication implements AutoCloseable {
       }
       listenersByPriority.clear();
     }
+  }
+
+  public Map<String, Object> correlations() {
+    return correlations;
   }
 
   public WorkflowPositionFactory positionFactory() {
