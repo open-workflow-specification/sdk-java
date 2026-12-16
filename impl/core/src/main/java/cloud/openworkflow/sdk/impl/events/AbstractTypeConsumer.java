@@ -20,6 +20,7 @@ import cloud.openworkflow.sdk.api.types.EventProperties;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
+import cloud.openworkflow.sdk.impl.WorkflowException;
 import io.cloudevents.CloudEvent;
 import java.util.AbstractCollection;
 import java.util.Collection;
@@ -74,11 +75,15 @@ public abstract class AbstractTypeConsumer
     public void accept(CloudEvent ce) {
       logger.debug("Received cloud event {}", ce);
       for (TypeEventRegistration registration : registrations) {
-        if (registration.predicate().test(ce, registration.workflow(), registration.task())
-            && registration
-                .correlationPredicate()
-                .test(ce, registration.workflow(), registration.task())) {
-          registration.consumer().accept(ce);
+        try {
+          if (registration.predicate().test(ce, registration.workflow(), registration.task())
+              && registration
+                  .correlationPredicate()
+                  .test(ce, registration.workflow(), registration.task())) {
+            registration.consumer().accept(ce);
+          }
+        } catch (WorkflowException ex) {
+          logger.error("Exception while checking predicate, skipping to next one", ex);
         }
       }
     }

@@ -33,7 +33,9 @@ import cloud.openworkflow.sdk.impl.config.ConfigSecretManager;
 import cloud.openworkflow.sdk.impl.config.SecretManager;
 import cloud.openworkflow.sdk.impl.config.SystemPropertyConfigManager;
 import cloud.openworkflow.sdk.impl.events.CloudEventPredicateFactory;
+import cloud.openworkflow.sdk.impl.events.CorrelationValueStorage;
 import cloud.openworkflow.sdk.impl.events.DefaultCloudEventPredicateFactory;
+import cloud.openworkflow.sdk.impl.events.DefaultCorrelationValueStorage;
 import cloud.openworkflow.sdk.impl.events.EmitSourceResolver;
 import cloud.openworkflow.sdk.impl.events.EventConsumer;
 import cloud.openworkflow.sdk.impl.events.EventPublisher;
@@ -123,7 +125,7 @@ public class WorkflowApplication implements AutoCloseable {
   private final WorkflowHttpTransportFactory httpTransportFactory;
   private final Map<Class<?>, ServiceLoader<?>> servicesLoaded = new ConcurrentHashMap<>();
   private final Set<LifeCycleEventType> lifeCycleEventTypes;
-  private final Map<String, Object> correlations = new ConcurrentHashMap<>();
+  private final CorrelationValueStorage correlationValueStorage;
 
   private WorkflowApplication(Builder builder) {
     this.taskFactory = builder.taskFactory;
@@ -162,6 +164,7 @@ public class WorkflowApplication implements AutoCloseable {
     this.allowedCommands = Collections.unmodifiableSet(builder.allowedCommands);
     this.lifeCycleEventTypes = builder.lifeCycleEventTypes;
     this.httpTransportFactory = builder.httpTransportFactory;
+    this.correlationValueStorage = builder.correlationValueStorage;
     // TODO search a better place to call this
     httpTransportFactory.init(this);
   }
@@ -295,6 +298,7 @@ public class WorkflowApplication implements AutoCloseable {
     private Set<String> allowedCommands = new HashSet<>();
     private Set<LifeCycleEventType> lifeCycleEventTypes;
     private WorkflowHttpTransportFactory httpTransportFactory;
+    private CorrelationValueStorage correlationValueStorage;
 
     private Builder() {
       ServiceLoader.load(NamedWorkflowAdditionalObject.class)
@@ -486,6 +490,11 @@ public class WorkflowApplication implements AutoCloseable {
       return this;
     }
 
+    public Builder withCorrelationValueStorage(CorrelationValueStorage correlationValueStorage) {
+      this.correlationValueStorage = correlationValueStorage;
+      return this;
+    }
+
     public Builder withURITemplateResolver(URITemplateResolver templateResolver) {
       this.templateResolver = templateResolver;
       return this;
@@ -606,6 +615,10 @@ public class WorkflowApplication implements AutoCloseable {
             loadFirst(WorkflowHttpTransportFactory.class)
                 .orElseGet(DefaultHttpTransportFactory::new);
       }
+      if (correlationValueStorage == null) {
+        correlationValueStorage =
+            loadFirst(CorrelationValueStorage.class).orElseGet(DefaultCorrelationValueStorage::new);
+      }
       WorkflowApplication app = new WorkflowApplication(this);
       return app;
     }
@@ -647,10 +660,6 @@ public class WorkflowApplication implements AutoCloseable {
       }
       listenersByPriority.clear();
     }
-  }
-
-  public Map<String, Object> correlations() {
-    return correlations;
   }
 
   public WorkflowPositionFactory positionFactory() {
@@ -781,5 +790,9 @@ public class WorkflowApplication implements AutoCloseable {
             .findFirst()
             .orElseThrow(
                 () -> new IllegalStateException("No " + serviceClass + " implementation found"));
+  }
+
+  public CorrelationValueStorage correlationValueStorage() {
+    return correlationValueStorage;
   }
 }

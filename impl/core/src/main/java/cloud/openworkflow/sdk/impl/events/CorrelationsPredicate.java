@@ -71,24 +71,6 @@ class CorrelationsPredicate implements CloudEventPredicate {
         : CloudEventPredicate.ALWAYS_TRUE;
   }
 
-  private Object correlationValue(
-      String correlationKey, Object eventValue, WorkflowContext workflow, TaskContext task) {
-    Object firstValue = null;
-    if (task != null) {
-      firstValue = task.correlations().putIfAbsent(correlationKey, eventValue);
-    }
-
-    if (firstValue == null && workflow != null) {
-      firstValue = workflow.correlations().putIfAbsent(correlationKey, eventValue);
-    }
-
-    if (firstValue == null) {
-      firstValue = app.correlations().putIfAbsent(correlationKey, eventValue);
-    }
-
-    return firstValue == null ? eventValue : firstValue;
-  }
-
   @Override
   public boolean test(CloudEvent cloudEvent, WorkflowContext workflow, TaskContext task) {
     if (predicates.isEmpty()) {
@@ -115,8 +97,10 @@ class CorrelationsPredicate implements CloudEventPredicate {
     } else {
       Object expectedValue =
           predicate.expectResolver == null
-              ? correlationValue(predicate.correlationKey, eventValue, workflow, task)
-              : predicate.expectResolver.apply(workflow, task, task.input());
+              ? app.correlationValueStorage()
+                  .get(predicate.correlationKey, eventValue, workflow, task)
+              : predicate.expectResolver.apply(
+                  workflow, task, task != null ? task.input() : eventModel);
       logger.debug(
           "Correlation key {}, eventValue='{}', expectedValue='{}'",
           predicate.correlationKey,

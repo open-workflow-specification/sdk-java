@@ -30,7 +30,6 @@ public class TaskContext implements TaskContextData {
   private final Instant startedAt;
   private final String taskName;
   private final Map<String, Object> contextVariables;
-  private final Map<String, Object> correlations;
   private final Optional<TaskContext> parentContext;
 
   private WorkflowModel input;
@@ -75,8 +74,6 @@ public class TaskContext implements TaskContextData {
         parentContext.map(ctx -> ctx.tryRetryCount.orElse(ctx.retryAttempt())).orElse(0);
     this.contextVariables =
         parentContext.map(p -> new HashMap<>(p.contextVariables)).orElseGet(HashMap::new);
-    this.correlations =
-        parentContext.map(p -> new HashMap<>(p.correlations)).orElseGet(HashMap::new);
   }
 
   public void input(WorkflowModel input) {
@@ -136,10 +133,6 @@ public class TaskContext implements TaskContextData {
 
   public Map<String, Object> variables() {
     return contextVariables;
-  }
-
-  public Map<String, Object> correlations() {
-    return correlations;
   }
 
   @Override
