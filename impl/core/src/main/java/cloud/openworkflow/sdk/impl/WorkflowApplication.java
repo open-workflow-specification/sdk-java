@@ -625,12 +625,18 @@ public class WorkflowApplication implements AutoCloseable {
   }
 
   /**
-   * Relative {@code file} endpoints are resolved against {@code baseDir}, falling back to the
-   * classpath. {@code baseDir} is ignored if the definition is already registered.
+   * Loads a definition if not previously loaded.
+   *
+   * <p>Relative {@code file} URIs only make sense when the workflow has been loaded directly from
+   * the file system.
+   *
+   * @param workflow the workflow to load
+   * @param path optional location for relative resource paths used by the definition
+   * @return the workflow definition
    */
-  public WorkflowDefinition workflowDefinition(Workflow workflow, Path baseDir) {
+  public WorkflowDefinition workflowDefinition(Workflow workflow, Path path) {
     return definitions.computeIfAbsent(
-        WorkflowDefinitionId.of(workflow), k -> WorkflowDefinition.of(this, workflow, baseDir));
+        WorkflowDefinitionId.of(workflow), k -> WorkflowDefinition.of(this, workflow, path));
   }
 
   @Override

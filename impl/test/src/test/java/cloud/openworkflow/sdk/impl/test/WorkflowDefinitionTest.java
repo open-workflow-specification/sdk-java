@@ -122,24 +122,11 @@ public class WorkflowDefinitionTest {
           "properties": { "orderId": { "type": "string" } }
         }
         """);
-    // New application: both tests share the workflow id, which is cached per application
     try (WorkflowApplication application = WorkflowApplication.builder().build()) {
       WorkflowDefinition definition =
           application.workflowDefinition(workflowWithInputSchema("order-input.json"), dir);
       checkValidationError(definition);
       assertThat(definition.instance(Map.of("orderId", "1")).start().join().asMap().orElseThrow())
-          .containsEntry("done", true);
-    }
-  }
-
-  @Test
-  void testRelativeSchemaFallsBackToClasspath(@TempDir Path dir) {
-    // New application: both tests share the workflow id, which is cached per application
-    try (WorkflowApplication application = WorkflowApplication.builder().build()) {
-      WorkflowDefinition definition =
-          application.workflowDefinition(workflowWithInputSchema("schema/searchquery.yaml"), dir);
-      checkValidationError(definition);
-      assertThat(definition.instance(Map.of("uid", "1")).start().join().asMap().orElseThrow())
           .containsEntry("done", true);
     }
   }

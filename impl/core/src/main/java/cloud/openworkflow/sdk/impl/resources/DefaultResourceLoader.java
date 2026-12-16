@@ -20,7 +20,6 @@ import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import java.net.URI;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Map;
@@ -30,13 +29,13 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class DefaultResourceLoader extends ResourceLoader {
 
-  private final Optional<Path> baseDir;
+  private final Optional<Path> workflowPath;
 
   private Map<ExternalResourceHandler, CachedResource<?>> resourceCache = new ConcurrentHashMap<>();
 
-  protected DefaultResourceLoader(WorkflowApplication application, Path baseDir) {
+  protected DefaultResourceLoader(WorkflowApplication application, Path workflowPath) {
     super(application);
-    this.baseDir = Optional.ofNullable(baseDir);
+    this.workflowPath = Optional.ofNullable(workflowPath);
   }
 
   protected ExternalResourceHandler fileResource(String pathStr) {
@@ -44,10 +43,8 @@ public class DefaultResourceLoader extends ResourceLoader {
     if (path.isAbsolute()) {
       return new FileResource(path);
     } else {
-      return baseDir
-          .map(p -> p.resolve(path))
-          .filter(Files::exists)
-          .<ExternalResourceHandler>map(FileResource::new)
+      return workflowPath
+          .<ExternalResourceHandler>map(p -> new FileResource(p.resolve(path)))
           .orElseGet(() -> new ClasspathResource(pathStr));
     }
   }

@@ -89,12 +89,12 @@ public class WorkflowDefinition implements AutoCloseable, WorkflowDefinitionData
     return of(application, workflow, null);
   }
 
-  static WorkflowDefinition of(WorkflowApplication application, Workflow workflow, Path baseDir) {
+  static WorkflowDefinition of(WorkflowApplication application, Workflow workflow, Path path) {
     WorkflowDefinition definition =
         new WorkflowDefinition(
             application,
             workflow,
-            application.resourceLoaderFactory().getResourceLoader(application, baseDir));
+            application.resourceLoaderFactory().getResourceLoader(application, path));
     Schedule schedule = workflow.getSchedule();
     if (schedule != null) {
       WorkflowScheduler scheduler = application.scheduler();
