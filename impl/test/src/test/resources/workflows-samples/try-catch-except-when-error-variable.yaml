@@ -1,0 +1,24 @@
+document:
+  dsl: '1.0.0'
+  namespace: test
+  name: try-catch-except-when-error-variable
+  version: '0.1.0'
+do:
+  - attemptTask:
+      try:
+        - failingTask:
+            raise:
+              error:
+                type: https://example.com/errors/transient
+                status: 503
+      catch:
+        exceptWhen: ${ $error.status == 400 }
+        then: endGracefully
+  - failWontHappen:
+      raise:
+        error:
+          type: https://open-workflow-specification.org/1.0.0/errors/runtime
+          status: 500
+  - endGracefully:
+      set:
+        recovered: true

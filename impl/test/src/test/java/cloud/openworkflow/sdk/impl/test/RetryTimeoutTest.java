@@ -331,6 +331,24 @@ public class RetryTimeoutTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
+        "workflows-samples/try-catch-when-error-variable.yaml",
+        "workflows-samples/try-catch-except-when-error-variable.yaml"
+      })
+  void testErrorVariableVisibleInWhen(String path) throws IOException {
+    assertThat(
+            app.workflowDefinition(readWorkflowFromClasspath(path))
+                .instance(Map.of())
+                .start()
+                .join()
+                .asMap()
+                .map(m -> m.get("recovered"))
+                .orElseThrow())
+        .isEqualTo(true);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
         "workflows-samples/try-catch-not-match-when.yaml",
         "workflows-samples/try-catch-not-match-status.yaml",
         "workflows-samples/try-catch-not-match-details.yaml"

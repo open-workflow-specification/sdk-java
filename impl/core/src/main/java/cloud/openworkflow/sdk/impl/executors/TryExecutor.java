@@ -242,6 +242,9 @@ public class TryExecutor extends RegularTaskExecutor<TryTask> {
   private CompletableFuture<WorkflowModel> handleException(
       WorkflowException exception, WorkflowContext workflow, TaskContext taskContext) {
     WorkflowError error = exception.getWorkflowError();
+    if (errorVariable != null) {
+      taskContext.variables().put(errorVariable, error);
+    }
     if (errorFilter.map(f -> f.test(error)).orElse(true)
         && WorkflowUtils.whenExceptTest(
             whenFilter,
@@ -252,9 +255,6 @@ public class TryExecutor extends RegularTaskExecutor<TryTask> {
       CompletableFuture<WorkflowModel> completable =
           CompletableFuture.completedFuture(taskContext.rawOutput());
 
-      if (errorVariable != null) {
-        taskContext.variables().put(errorVariable, error);
-      }
       if (catchTaskExecutor.isPresent()) {
         completable =
             completable.thenCompose(model ->
