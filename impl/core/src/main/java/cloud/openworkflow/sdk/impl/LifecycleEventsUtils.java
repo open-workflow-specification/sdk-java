@@ -41,20 +41,22 @@ public class LifecycleEventsUtils {
       WorkflowContext workflowContext,
       Function<WorkflowExecutionCompletableListener, CompletableFuture<?>> function) {
     CompletableFuture<?> result = CompletableFuture.completedFuture(null);
-    for (Collection<WorkflowExecutionCompletableListener> listeners :
-        workflowContext.definition().application().listenersByPriority()) {
-      result =
-          result.thenCompose(__ ->
-              CompletableFuture.allOf(
-                  listeners.stream()
-                      .map(v ->
-                          function
-                              .apply(v)
-                              .exceptionally(ex -> {
-                                logger.error("Error while executing listener", ex);
-                                return null;
-                              }))
-                      .toArray(CompletableFuture[]::new)));
+    if (workflowContext != null) {
+      for (Collection<WorkflowExecutionCompletableListener> listeners :
+          workflowContext.definition().application().listenersByPriority()) {
+        result =
+            result.thenCompose(__ ->
+                CompletableFuture.allOf(
+                    listeners.stream()
+                        .map(v ->
+                            function
+                                .apply(v)
+                                .exceptionally(ex -> {
+                                  logger.error("Error while executing listener", ex);
+                                  return null;
+                                }))
+                        .toArray(CompletableFuture[]::new)));
+      }
     }
     return result;
   }

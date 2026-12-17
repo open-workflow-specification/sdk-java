@@ -77,6 +77,15 @@ public interface WorkflowExecutionCompletableListener
     return CompletableFuture.completedFuture(null);
   }
 
+  default CompletableFuture<?> onWorkflowCorrelationStarted(WorkflowCorrelationStartedEvent ev) {
+    return CompletableFuture.completedFuture(null);
+  }
+
+  default CompletableFuture<?> onWorkflowCorrelationCompleted(
+      WorkflowCorrelationCompletedEvent ev) {
+    return CompletableFuture.completedFuture(null);
+  }
+
   @Override
   default void close() {}
 }

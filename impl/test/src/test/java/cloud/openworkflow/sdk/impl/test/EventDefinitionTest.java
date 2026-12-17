@@ -15,16 +15,24 @@
  */
 package cloud.openworkflow.sdk.impl.test;
 
+import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.doTasks;
+import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.listen;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import cloud.openworkflow.sdk.api.WorkflowReader;
+import cloud.openworkflow.sdk.fluent.spec.WorkflowBuilder;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
 import cloud.openworkflow.sdk.impl.WorkflowInstance;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowStatus;
 import cloud.openworkflow.sdk.impl.jackson.JsonUtils;
+import io.cloudevents.core.builder.CloudEventBuilder;
+import io.cloudevents.jackson3.JsonCloudEventData;
 import java.io.IOException;
+import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -128,6 +136,70 @@ public class EventDefinitionTest {
     ArrayNode result = waitingInstance.outputAs(ArrayNode.class);
     assertThat(ChronoUnit.SECONDS.between(getInstant(result, 0), getInstant(result, 1)))
         .isGreaterThanOrEqualTo(1L);
+  }
+
+  @Test
+  void testListenWithoutTypeButWithSource() throws Exception {
+    WorkflowDefinition def =
+        appl.workflowDefinition(
+            WorkflowBuilder.workflow("listen-without-type", "test", "0.1.0")
+                .tasks(
+                    doTasks(
+                        listen(
+                            "waitForOtherSource",
+                            l ->
+                                l.to(listenTo ->
+                                    listenTo.one(filter ->
+                                        filter.with(
+                                            props -> props.source("https://other.example")))))))
+                .build());
+    WorkflowInstance instance = def.instance();
+    CompletableFuture<WorkflowModel> future = instance.start();
+
+    await()
+        .pollDelay(Duration.ofMillis(5))
+        .atMost(Duration.ofSeconds(3))
+        .untilAsserted(() -> assertThat(instance.status()).isEqualTo(WorkflowStatus.WAITING));
+
+    appl.eventPublishers()
+        .forEach(p ->
+            p.publish(
+                CloudEventBuilder.v1()
+                    .withId(Integer.toString(1))
+                    .withType("com.example.order.placed")
+                    .withSource(URI.create("https://shop.example"))
+                    .withData(JsonCloudEventData.wrap(JsonUtils.fromValue(Map.of("orderId", "42"))))
+                    .build()));
+
+    await()
+        .during(Duration.ofMillis(200))
+        .atMost(Duration.ofSeconds(2))
+        .untilAsserted(() -> {
+          assertThat(instance.status())
+              .as("Instance should remain WAITING when event source doesn't match filter")
+              .isEqualTo(WorkflowStatus.WAITING);
+          assertThat(future.isDone()).isFalse();
+        });
+
+    appl.eventPublishers()
+        .forEach(p ->
+            p.publish(
+                CloudEventBuilder.v1()
+                    .withId(Integer.toString(2))
+                    .withType("com.example.order.placed")
+                    .withSource(URI.create("https://other.example"))
+                    .withData(JsonCloudEventData.wrap(JsonUtils.fromValue(Map.of("orderId", "43"))))
+                    .build()));
+
+    await()
+        .during(Duration.ofMillis(200))
+        .atMost(Duration.ofSeconds(2))
+        .untilAsserted(() -> {
+          assertThat(instance.status())
+              .as("Instance should be completed when event source match filter")
+              .isEqualTo(WorkflowStatus.COMPLETED);
+          assertThat(future.isDone()).isTrue();
+        });
   }
 
   private static Instant getInstant(ArrayNode result, int index) {

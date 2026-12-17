@@ -20,5 +20,8 @@ import cloud.openworkflow.sdk.impl.WorkflowContext;
 import io.cloudevents.CloudEvent;
 
 public interface CloudEventPredicate {
+
+  CloudEventPredicate ALWAYS_TRUE = (ce, wf, t) -> true;
+
   boolean test(CloudEvent event, WorkflowContext workflow, TaskContext task);
 }

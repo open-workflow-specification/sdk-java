@@ -48,6 +48,10 @@ public interface WorkflowExecutionListener
 
   default void onWorkflowStatusChanged(WorkflowStatusEvent ev) {}
 
+  default void onWorkflowCorrelationStarted(WorkflowCorrelationStartedEvent ev) {}
+
+  default void onWorkflowCorrelationCompleted(WorkflowCorrelationCompletedEvent ev) {}
+
   @Override
   default void close() {}
 }

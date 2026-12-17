@@ -29,6 +29,8 @@ import cloud.openworkflow.sdk.impl.lifecycle.TaskStartedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.TaskSuspendedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCancelledEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCompletedEvent;
+import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCorrelationCompletedEvent;
+import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCorrelationStartedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowExecutionListener;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowFailedEvent;
@@ -226,6 +228,30 @@ public abstract class AbstractLifeCyclePublisher implements WorkflowExecutionLis
     }
   }
 
+  @Override
+  public void onWorkflowCorrelationStarted(WorkflowCorrelationStartedEvent event) {
+    WorkflowLifeCycleCloudEventFactory factory = lifeCycleFactory(event);
+    publish(
+        event,
+        (ev, type) ->
+            factory.build(
+                builder(event)
+                    .withData(cloudEventData(factory.build(event), this::convert))
+                    .withType(type.fullEventType(EventType.WORKFLOW_CORRELATION_STARTED))));
+  }
+
+  @Override
+  public void onWorkflowCorrelationCompleted(WorkflowCorrelationCompletedEvent event) {
+    WorkflowLifeCycleCloudEventFactory factory = lifeCycleFactory(event);
+    publish(
+        event,
+        (ev, type) ->
+            factory.build(
+                builder(event)
+                    .withData(cloudEventData(factory.build(event), this::convert))
+                    .withType(type.fullEventType(EventType.WORKFLOW_CORRELATION_COMPLETED))));
+  }
+
   protected byte[] convert(WorkflowStartedCEData data) {
     return convertToBytes(data);
   }
@@ -279,6 +305,14 @@ public abstract class AbstractLifeCyclePublisher implements WorkflowExecutionLis
   }
 
   protected byte[] convert(WorkflowStatusCEDataEvent data) {
+    return convertToBytes(data);
+  }
+
+  protected byte[] convert(WorkflowCorrelationStartedCEData data) {
+    return convertToBytes(data);
+  }
+
+  protected byte[] convert(WorkflowCorrelationCompletedCEData data) {
     return convertToBytes(data);
   }
 

@@ -24,6 +24,8 @@ import cloud.openworkflow.sdk.impl.lifecycle.TaskStartedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.TaskSuspendedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCancelledEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCompletedEvent;
+import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCorrelationCompletedEvent;
+import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCorrelationStartedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowFailedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowResumedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowStartedEvent;
@@ -63,4 +65,8 @@ public interface WorkflowLifeCycleCloudEventFactory {
   WorkflowSuspendedCEData build(WorkflowSuspendedEvent ev);
 
   WorkflowCompletedCEData build(WorkflowCompletedEvent event);
+
+  WorkflowCorrelationStartedCEData build(WorkflowCorrelationStartedEvent ev);
+
+  WorkflowCorrelationCompletedCEData build(WorkflowCorrelationCompletedEvent ev);
 }

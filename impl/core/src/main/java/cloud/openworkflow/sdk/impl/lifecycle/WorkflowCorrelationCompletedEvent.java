@@ -13,13 +13,27 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cloud.openworkflow.sdk.impl.events;
+package cloud.openworkflow.sdk.impl.lifecycle;
 
-import cloud.openworkflow.sdk.impl.TaskContext;
-import cloud.openworkflow.sdk.impl.WorkflowContext;
-import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.WorkflowContextData;
+import java.util.Map;
 
-public interface ModelAwareCloudEventPredicate extends CloudEventPredicate {
+public class WorkflowCorrelationCompletedEvent extends WorkflowEvent {
 
-  boolean test(WorkflowModel eventModel, WorkflowContext workflow, TaskContext task);
+  private final Map<String, Object> correlation;
+
+  public WorkflowCorrelationCompletedEvent(
+      WorkflowContextData workflow, Map<String, Object> correlation) {
+    super(workflow);
+    this.correlation = correlation;
+  }
+
+  public Map<String, Object> correlation() {
+    return correlation;
+  }
+
+  @Override
+  public EventType type() {
+    return EventType.WORKFLOW_CORRELATION_COMPLETED;
+  }
 }

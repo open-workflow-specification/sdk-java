@@ -15,16 +15,11 @@
  */
 package cloud.openworkflow.sdk.impl.events;
 
-import java.util.Collection;
-import java.util.Collections;
-
 public record TypeEventRegistrationBuilder(
-    String type,
-    CloudEventPredicate cePredicate,
-    Collection<CloudEventPredicate> correlationPredicates)
+    String type, CloudEventPredicate cePredicate, CloudEventPredicate correlationPredicates)
     implements EventRegistrationBuilder {
 
   public TypeEventRegistrationBuilder(String type, CloudEventPredicate cePredicate) {
-    this(type, cePredicate, Collections.emptyList());
+    this(type, cePredicate, CloudEventPredicate.ALWAYS_TRUE);
   }
 }

@@ -29,7 +29,9 @@ public enum EventType {
   WORKFLOW_RESUMED(Constants.WORKFLOW_RESUMED),
   WORKFLOW_FAULTED(Constants.WORKFLOW_FAULTED),
   WORKFLOW_CANCELLED(Constants.WORKFLOW_CANCELLED),
-  WORKFLOW_STATUS_CHANGED(Constants.WORKFLOW_STATUS_CHANGED);
+  WORKFLOW_STATUS_CHANGED(Constants.WORKFLOW_STATUS_CHANGED),
+  WORKFLOW_CORRELATION_STARTED(Constants.WORKFLOW_CORRELATION_STARTED),
+  WORKFLOW_CORRELATION_COMPLETED(Constants.WORKFLOW_CORRELATION_COMPLETED);
 
   public static final class Constants {
 
@@ -47,6 +49,8 @@ public enum EventType {
     public static final String WORKFLOW_FAULTED = "workflow.faulted.v1";
     public static final String WORKFLOW_CANCELLED = "workflow.cancelled.v1";
     public static final String WORKFLOW_STATUS_CHANGED = "workflow.status-changed.v1";
+    public static final String WORKFLOW_CORRELATION_STARTED = "workflow.correlation-started.v1";
+    public static final String WORKFLOW_CORRELATION_COMPLETED = "workflow.correlation-completed.v1";
   }
 
   private final String lifecycleId;

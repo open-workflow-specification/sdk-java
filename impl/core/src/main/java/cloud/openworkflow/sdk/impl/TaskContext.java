@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class TaskContext implements TaskContextData {
 
@@ -31,6 +32,7 @@ public class TaskContext implements TaskContextData {
   private final String taskName;
   private final Map<String, Object> contextVariables;
   private final Optional<TaskContext> parentContext;
+  private final Map<String, Object> correlatedValues = new ConcurrentHashMap<String, Object>();
 
   private WorkflowModel input;
   private WorkflowModel output;
@@ -119,6 +121,10 @@ public class TaskContext implements TaskContextData {
   public TaskContext output(WorkflowModel output) {
     this.output = output;
     return this;
+  }
+
+  public Map<String, Object> correlatedValues() {
+    return correlatedValues;
   }
 
   @Override

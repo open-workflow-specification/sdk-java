@@ -15,17 +15,13 @@
  */
 package cloud.openworkflow.sdk.impl.events;
 
-import cloud.openworkflow.sdk.api.types.CorrelateProperty;
 import cloud.openworkflow.sdk.api.types.EventFilter;
-import cloud.openworkflow.sdk.api.types.EventFilterCorrelate;
 import cloud.openworkflow.sdk.api.types.EventProperties;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
-import cloud.openworkflow.sdk.impl.WorkflowModel;
 import io.cloudevents.CloudEvent;
 import java.util.AbstractCollection;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
@@ -41,8 +37,6 @@ public abstract class AbstractTypeConsumer
 
   private static final Logger logger = LoggerFactory.getLogger(AbstractTypeConsumer.class);
 
-  private static final CloudEventPredicate ALWAYS_TRUE = (ce, wf, t) -> true;
-
   protected abstract void registerToAll(Consumer<CloudEvent> consumer);
 
   protected abstract void unregisterFromAll();
@@ -53,37 +47,23 @@ public abstract class AbstractTypeConsumer
 
   private Map<String, CloudEventConsumer> registrations = new ConcurrentHashMap<>();
 
+  private CloudEventConsumer allRegistrations = new CloudEventConsumer();
+
   @Override
   public TypeEventRegistrationBuilder listen(
       EventFilter register, WorkflowApplication application) {
     EventProperties properties = register.getWith();
-    String type = properties.getType();
-    CloudEventPredicate cePredicate =
-        application.cloudEventPredicateFactory().build(application, properties);
-    Collection<CloudEventPredicate> correlationPredicates =
-        buildCorrelationPredicates(register.getCorrelate(), application);
-    return new TypeEventRegistrationBuilder(type, cePredicate, correlationPredicates);
-  }
-
-  private Collection<CloudEventPredicate> buildCorrelationPredicates(
-      EventFilterCorrelate correlate, WorkflowApplication application) {
-    if (correlate == null) {
-      return List.of();
-    }
-    Map<String, CorrelateProperty> additionalProperties = correlate.getAdditionalProperties();
-    if (additionalProperties == null || additionalProperties.isEmpty()) {
-      return List.of();
-    }
-    Collection<CloudEventPredicate> predicates = new ArrayList<>();
-    for (Map.Entry<String, CorrelateProperty> entry : additionalProperties.entrySet()) {
-      predicates.add(CorrelationPredicate.from(entry.getKey(), entry.getValue(), application));
-    }
-    return predicates;
+    return new TypeEventRegistrationBuilder(
+        properties.getType(),
+        application.cloudEventPredicateFactory().build(application, properties),
+        CorrelationsPredicate.from(application, register.getCorrelate()));
   }
 
   @Override
   public Collection<TypeEventRegistrationBuilder> listenToAll(WorkflowApplication application) {
-    return List.of(new TypeEventRegistrationBuilder(null, ALWAYS_TRUE, List.of()));
+    return List.of(
+        new TypeEventRegistrationBuilder(
+            null, CloudEventPredicate.ALWAYS_TRUE, CloudEventPredicate.ALWAYS_TRUE));
   }
 
   private static class CloudEventConsumer extends AbstractCollection<TypeEventRegistration>
@@ -93,40 +73,22 @@ public abstract class AbstractTypeConsumer
     @Override
     public void accept(CloudEvent ce) {
       logger.debug("Received cloud event {}", ce);
-      WorkflowModel eventModel = null;
       for (TypeEventRegistration registration : registrations) {
-        if (!registration.predicate().test(ce, registration.workflow(), registration.task())) {
-          continue;
+        boolean matches;
+        try {
+          matches =
+              registration.predicate().test(ce, registration.workflow(), registration.task())
+                  && registration
+                      .correlationPredicate()
+                      .test(ce, registration.workflow(), registration.task());
+        } catch (Exception ex) {
+          matches = false;
+          logger.error("Exception while checking predicate, skipping to next one", ex);
         }
-        Collection<CloudEventPredicate> correlationPredicates =
-            registration.correlationPredicates();
-        if (!correlationPredicates.isEmpty()) {
-          if (eventModel == null && registration.hasModelAwareCorrelation()) {
-            eventModel = registration.workflow().definition().application().modelFactory().from(ce);
-          }
-          if (!testCorrelation(ce, registration, eventModel)) {
-            continue;
-          }
-        }
-        registration.consumer().accept(ce);
-      }
-    }
-
-    private boolean testCorrelation(
-        CloudEvent ce, TypeEventRegistration registration, WorkflowModel eventModel) {
-      Collection<CloudEventPredicate> predicates = registration.correlationPredicates();
-      for (CloudEventPredicate pred : predicates) {
-        if (pred instanceof ModelAwareCloudEventPredicate ma) {
-          if (!ma.test(eventModel, registration.workflow(), registration.task())) {
-            return false;
-          }
-        } else {
-          if (!pred.test(ce, registration.workflow(), registration.task())) {
-            return false;
-          }
+        if (matches) {
+          registration.consumer().accept(ce);
         }
       }
-      return true;
     }
 
     @Override
@@ -156,18 +118,22 @@ public abstract class AbstractTypeConsumer
       Consumer<CloudEvent> ce,
       WorkflowContext workflow,
       TaskContext task) {
+    TypeEventRegistration registration =
+        new TypeEventRegistration(
+            builder.type(),
+            ce,
+            builder.cePredicate(),
+            builder.correlationPredicates(),
+            workflow,
+            task);
     if (builder.type() == null) {
-      registerToAll(ce);
-      return new TypeEventRegistration(null, ce, ALWAYS_TRUE, workflow, task);
+      synchronized (allRegistrations) {
+        if (allRegistrations.isEmpty()) {
+          registerToAll(allRegistrations);
+        }
+        allRegistrations.add(registration);
+      }
     } else {
-      TypeEventRegistration registration =
-          new TypeEventRegistration(
-              builder.type(),
-              ce,
-              builder.cePredicate(),
-              builder.correlationPredicates(),
-              workflow,
-              task);
       registrations
           .computeIfAbsent(
               registration.type(),
@@ -177,14 +143,19 @@ public abstract class AbstractTypeConsumer
                 return consumer;
               })
           .add(registration);
-      return registration;
     }
+    return registration;
   }
 
   @Override
   public void unregister(TypeEventRegistration registration) {
     if (registration.type() == null) {
-      unregisterFromAll();
+      synchronized (allRegistrations) {
+        allRegistrations.remove(registration);
+        if (allRegistrations.isEmpty()) {
+          unregisterFromAll();
+        }
+      }
     } else {
       registrations.computeIfPresent(
           registration.type(),
@@ -197,16 +168,6 @@ public abstract class AbstractTypeConsumer
               return v;
             }
           });
-    }
-    cleanupCorrelationState(registration);
-  }
-
-  private void cleanupCorrelationState(TypeEventRegistration registration) {
-    for (CloudEventPredicate pred : registration.correlationPredicates()) {
-      if (pred instanceof CorrelationPredicate cp) {
-        cp.stateKey(registration.task())
-            .ifPresent(key -> registration.workflow().instance().removeMetadata(key));
-      }
     }
   }
 }
