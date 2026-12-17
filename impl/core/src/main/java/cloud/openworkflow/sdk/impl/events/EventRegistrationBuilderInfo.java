@@ -24,6 +24,7 @@ import cloud.openworkflow.sdk.api.types.OneEventConsumptionStrategy;
 import cloud.openworkflow.sdk.api.types.Until;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowPredicate;
+import cloud.openworkflow.sdk.impl.WorkflowUtils;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
@@ -33,6 +34,11 @@ public record EventRegistrationBuilderInfo(
     EventRegistrationBuilderCollection registrations,
     EventRegistrationBuilderCollection untilRegistrations,
     WorkflowPredicate until) {
+
+  public static EventRegistrationBuilderInfo from(WorkflowApplication application, ListenTo to) {
+    return from(
+        application, to, u -> EventRegistrationBuilderInfo.buildUntilPredicate(application, u));
+  }
 
   public static EventRegistrationBuilderInfo from(
       WorkflowApplication application,
@@ -62,6 +68,13 @@ public record EventRegistrationBuilderInfo(
       registrations = oneEvent(to.getOneEventConsumptionStrategy(), application);
     }
     return new EventRegistrationBuilderInfo(registrations, untilRegistrations, until);
+  }
+
+  private static WorkflowPredicate buildUntilPredicate(
+      WorkflowApplication application, Until until) {
+    return until != null && until.getAnyEventUntilCondition() != null
+        ? WorkflowUtils.buildPredicate(application, until.getAnyEventUntilCondition())
+        : null;
   }
 
   private static EventRegistrationBuilderCollection allEvents(

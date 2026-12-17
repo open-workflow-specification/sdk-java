@@ -21,10 +21,13 @@ import cloud.openworkflow.sdk.impl.WorkflowDefinition;
 import cloud.openworkflow.sdk.impl.WorkflowInstance;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowModelCollection;
+import cloud.openworkflow.sdk.impl.WorkflowPredicate;
 import cloud.openworkflow.sdk.impl.events.EventConsumer;
 import cloud.openworkflow.sdk.impl.events.EventRegistration;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderCollection;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationInfo;
 import io.cloudevents.CloudEvent;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -35,10 +38,11 @@ public class ScheduledEventConsumer implements AutoCloseable {
 
   private final Function<CloudEvent, WorkflowModel> converter;
   private final WorkflowDefinition definition;
-  private final EventRegistrationBuilderInfo builderInfo;
   private final EventConsumer eventConsumer;
   private final ScheduledInstanceRunnable instanceRunner;
   private final Collection<EventRegistration> registrations = new ArrayList<>();
+  private EventRegistrationInfo untilRegistrations;
+  private WorkflowPredicate until;
   private AllStrategyCorrelationInfo allStrategyCorrelationInfo;
 
   public ScheduledEventConsumer(
@@ -48,7 +52,6 @@ public class ScheduledEventConsumer implements AutoCloseable {
       ScheduledInstanceRunnable instanceRunner) {
     this.definition = definition;
     this.converter = converter;
-    this.builderInfo = builderInfo;
     this.instanceRunner = instanceRunner;
     this.eventConsumer = definition.application().eventConsumer();
 
@@ -70,12 +73,26 @@ public class ScheduledEventConsumer implements AutoCloseable {
           .forEach(
               reg -> registrations.add(eventConsumer.register(reg, ce -> start((CloudEvent) ce))));
     }
+
+    until = builderInfo.until();
+
+    EventRegistrationBuilderCollection untilRegistrationsBuilder = builderInfo.untilRegistrations();
+    if (builderInfo.untilRegistrations() != null) {
+      untilRegistrations =
+          EventRegistrationInfo.build(
+              untilRegistrationsBuilder, (ce, future) -> future.complete(null), eventConsumer);
+      untilRegistrations.completableFuture().thenRun(this::close);
+    }
   }
 
   protected void start(CloudEvent ce) {
-    WorkflowModelCollection model = definition.application().modelFactory().createCollection();
-    model.add(converter.apply(ce));
-    instanceRunner.accept(definition.instance(model));
+    if (until != null && until.test(null, null, definition.application().modelFactory().from(ce))) {
+      close();
+    } else {
+      WorkflowModelCollection model = definition.application().modelFactory().createCollection();
+      model.add(converter.apply(ce));
+      instanceRunner.accept(definition.instance(model));
+    }
   }
 
   protected void start(Map<EventRegistrationBuilder, CloudEvent> ces) {
@@ -89,6 +106,9 @@ public class ScheduledEventConsumer implements AutoCloseable {
   @Override
   public void close() {
     registrations.forEach(eventConsumer::unregister);
+    if (untilRegistrations != null) {
+      untilRegistrations.registrations().forEach(eventConsumer::unregister);
+    }
     safeClose(allStrategyCorrelationInfo);
   }
 }
