@@ -166,6 +166,26 @@ public class WorkflowExecutionListenerAdapter implements WorkflowExecutionComple
   }
 
   @Override
+  public CompletableFuture<?> onWorkflowCorrelationStarted(WorkflowCorrelationStartedEvent ev) {
+    try {
+      listener.onWorkflowCorrelationStarted(ev);
+      return CompletableFuture.completedFuture(null);
+    } catch (Exception e) {
+      return CompletableFuture.failedFuture(e);
+    }
+  }
+
+  @Override
+  public CompletableFuture<?> onWorkflowCorrelationCompleted(WorkflowCorrelationCompletedEvent ev) {
+    try {
+      listener.onWorkflowCorrelationCompleted(ev);
+      return CompletableFuture.completedFuture(null);
+    } catch (Exception e) {
+      return CompletableFuture.failedFuture(e);
+    }
+  }
+
+  @Override
   public void close() {
     listener.close();
   }

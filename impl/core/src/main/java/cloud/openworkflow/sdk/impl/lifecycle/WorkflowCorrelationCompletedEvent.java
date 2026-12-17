@@ -13,12 +13,27 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cloud.openworkflow.sdk.impl.events;
+package cloud.openworkflow.sdk.impl.lifecycle;
 
-import cloud.openworkflow.sdk.common.ServicePriority;
-import cloud.openworkflow.sdk.impl.TaskContext;
-import cloud.openworkflow.sdk.impl.WorkflowContext;
+import cloud.openworkflow.sdk.impl.WorkflowContextData;
+import java.util.Map;
 
-public interface CorrelationValueStorage extends ServicePriority<CorrelationValueStorage> {
-  Object get(String correlationKey, Object eventValue, WorkflowContext workflow, TaskContext task);
+public class WorkflowCorrelationCompletedEvent extends WorkflowEvent {
+
+  private final Map<String, Object> correlation;
+
+  public WorkflowCorrelationCompletedEvent(
+      WorkflowContextData workflow, Map<String, Object> correlation) {
+    super(workflow);
+    this.correlation = correlation;
+  }
+
+  public Map<String, Object> correlation() {
+    return correlation;
+  }
+
+  @Override
+  public EventType type() {
+    return EventType.WORKFLOW_CORRELATION_COMPLETED;
+  }
 }

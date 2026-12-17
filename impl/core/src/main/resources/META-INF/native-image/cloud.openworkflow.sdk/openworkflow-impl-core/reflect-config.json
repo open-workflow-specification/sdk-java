@@ -345,6 +345,36 @@
     "allDeclaredClasses": true
   },
   {
+    "name": "cloud.openworkflow.sdk.impl.lifecycle.ce.WorkflowCorrelationCompletedCEData",
+    "queryAllPublicConstructors": true,
+    "queryAllDeclaredConstructors": true,
+    "queryAllPublicMethods": true,
+    "queryAllDeclaredMethods": true,
+    "allPublicConstructors": true,
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true,
+    "allDeclaredMethods": true,
+    "allPublicFields": true,
+    "allDeclaredFields": true,
+    "allPublicClasses": true,
+    "allDeclaredClasses": true
+  },
+  {
+    "name": "cloud.openworkflow.sdk.impl.lifecycle.ce.WorkflowCorrelationStartedCEData",
+    "queryAllPublicConstructors": true,
+    "queryAllDeclaredConstructors": true,
+    "queryAllPublicMethods": true,
+    "queryAllDeclaredMethods": true,
+    "allPublicConstructors": true,
+    "allDeclaredConstructors": true,
+    "allPublicMethods": true,
+    "allDeclaredMethods": true,
+    "allPublicFields": true,
+    "allDeclaredFields": true,
+    "allPublicClasses": true,
+    "allDeclaredClasses": true
+  },
+  {
     "name": "cloud.openworkflow.sdk.impl.lifecycle.ce.WorkflowDefinitionCEData",
     "queryAllPublicConstructors": true,
     "queryAllDeclaredConstructors": true,

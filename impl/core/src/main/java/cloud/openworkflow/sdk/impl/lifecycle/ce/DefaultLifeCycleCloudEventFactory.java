@@ -24,6 +24,8 @@ import cloud.openworkflow.sdk.impl.lifecycle.TaskStartedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.TaskSuspendedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCancelledEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCompletedEvent;
+import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCorrelationCompletedEvent;
+import cloud.openworkflow.sdk.impl.lifecycle.WorkflowCorrelationStartedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowFailedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowResumedEvent;
 import cloud.openworkflow.sdk.impl.lifecycle.WorkflowStartedEvent;
@@ -107,5 +109,15 @@ public class DefaultLifeCycleCloudEventFactory implements WorkflowLifeCycleCloud
   @Override
   public WorkflowCompletedCEData build(WorkflowCompletedEvent ev) {
     return new WorkflowCompletedCEData(ev);
+  }
+
+  @Override
+  public WorkflowCorrelationStartedCEData build(WorkflowCorrelationStartedEvent ev) {
+    return new WorkflowCorrelationStartedCEData(ev);
+  }
+
+  @Override
+  public WorkflowCorrelationCompletedCEData build(WorkflowCorrelationCompletedEvent ev) {
+    return new WorkflowCorrelationCompletedCEData(ev);
   }
 }
