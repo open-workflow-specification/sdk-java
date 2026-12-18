@@ -142,8 +142,8 @@ public abstract class BigMapInstanceTransaction<V, T, S, A, C, P>
     deleteAllProcessedMaps();
   }
 
-  public void removeCloudEvents(Map<String, String> ids) {
-    ids.forEach((k, v) -> cloudEvents(k).remove(v));
+  public void removeCloudEvents(Map<String, Collection<String>> ids) {
+    ids.forEach((k, v) -> cloudEvents(k).keySet().removeAll(v));
   }
 
   private void clearStatus(WorkflowDefinitionData definition, String key) {

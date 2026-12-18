@@ -27,23 +27,27 @@ import cloud.openworkflow.sdk.impl.events.EventRegistration;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderCollection;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
-import cloud.openworkflow.sdk.impl.events.EventRegistrationInfo;
 import io.cloudevents.CloudEvent;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 public class ScheduledEventConsumer implements AutoCloseable {
 
   private final Function<CloudEvent, WorkflowModel> converter;
   private final WorkflowDefinition definition;
-  private final EventConsumer eventConsumer;
+  private final EventConsumer<EventRegistration, EventRegistrationBuilder> eventConsumer;
   private final ScheduledInstanceRunnable instanceRunner;
   private final Collection<EventRegistration> registrations = new ArrayList<>();
-  private EventRegistrationInfo untilRegistrations;
-  private WorkflowPredicate until;
-  private AllStrategyCorrelationInfo allStrategyCorrelationInfo;
+  private final Collection<EventRegistration> untilRegistrations = new ArrayList<>();
+  private ScheduledEventAccumulator allStrategyCorrelationInfo;
 
   public ScheduledEventConsumer(
       WorkflowDefinition definition,
@@ -55,51 +59,105 @@ public class ScheduledEventConsumer implements AutoCloseable {
     this.instanceRunner = instanceRunner;
     this.eventConsumer = definition.application().eventConsumer();
 
-    if (builderInfo.registrations().isAnd()
-        && builderInfo.registrations().registrations().size() > 1) {
+    Collection<EventRegistrationBuilder> registrationBuilders =
+        builderInfo.registrations().registrations();
+    Function<Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
+        validator = buildPredicate(builderInfo);
+    if (validator != null) {
       this.allStrategyCorrelationInfo =
-          definition.application().allStrategyCorrelationInfoFactory().apply(definition);
-      Collection<EventRegistrationBuilder> registrationBuilders =
-          builderInfo.registrations().registrations();
-      allStrategyCorrelationInfo.init(registrationBuilders, this::start);
+          definition
+              .application()
+              .scheduledEventAccumulatorFactory()
+              .buildAccumulator(
+                  definition, registrationBuilders, validator, this::untilStrategy, instanceRunner);
       registrationBuilders.forEach(reg ->
           registrations.add(
-              eventConsumer.register(
-                  reg, ce -> allStrategyCorrelationInfo.correlate(reg, (CloudEvent) ce))));
+              eventConsumer.register(reg, ce -> allStrategyCorrelationInfo.accumulate(reg, ce))));
+      EventRegistrationBuilderCollection untilRegistrationsBuilder =
+          builderInfo.untilRegistrations();
+      if (untilRegistrationsBuilder != null) {
+        untilRegistrationsBuilder
+            .registrations()
+            .forEach(reg ->
+                untilRegistrations.add(
+                    eventConsumer.register(reg, ce -> allStrategyCorrelationInfo.trigger())));
+      }
     } else {
-      builderInfo
-          .registrations()
-          .registrations()
-          .forEach(
-              reg -> registrations.add(eventConsumer.register(reg, ce -> start((CloudEvent) ce))));
+      registrationBuilders.forEach(
+          reg -> registrations.add(eventConsumer.register(reg, this::start)));
     }
+  }
 
-    until = builderInfo.until();
-
-    EventRegistrationBuilderCollection untilRegistrationsBuilder = builderInfo.untilRegistrations();
+  private Function<
+          Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
+      buildPredicate(EventRegistrationBuilderInfo builderInfo) {
+    EventRegistrationBuilderCollection registerCollection = builderInfo.registrations();
+    if (registerCollection.registrations().size() > 1 && builderInfo.registrations().isAnd()) {
+      return this::allStrategy;
+    }
+    if (builderInfo.until() != null) {
+      return events -> untilStrategy(events, builderInfo.until());
+    }
     if (builderInfo.untilRegistrations() != null) {
-      untilRegistrations =
-          EventRegistrationInfo.build(
-              untilRegistrationsBuilder, (ce, future) -> future.complete(null), eventConsumer);
-      untilRegistrations.completableFuture().thenRun(this::close);
+      return __ -> List.of();
     }
+    return null;
+  }
+
+  private WorkflowModel from(Map<EventRegistrationBuilder, Collection<CloudEvent>> events) {
+    WorkflowModelCollection model = definition.application().modelFactory().createCollection();
+    events.values().stream()
+        .flatMap(Collection::stream)
+        .sorted(
+            Comparator.comparing(
+                CloudEvent::getTime, Comparator.nullsLast(Comparator.naturalOrder())))
+        .forEach(ce -> model.add(converter.apply(ce)));
+    return model;
+  }
+
+  private Collection<RegEventModelTuple> allStrategy(
+      Map<EventRegistrationBuilder, Collection<CloudEvent>> events) {
+    Collection<RegEventModelTuple> result = new ArrayList<>();
+    Map<EventRegistrationBuilder, Iterator<CloudEvent>> iteratingEvents =
+        events.entrySet().stream()
+            .collect(Collectors.toMap(Entry::getKey, e -> e.getValue().iterator()));
+    boolean notDone = true;
+    while (notDone) {
+      Map<EventRegistrationBuilder, Collection<CloudEvent>> row = new HashMap<>();
+      for (Entry<EventRegistrationBuilder, Iterator<CloudEvent>> item :
+          iteratingEvents.entrySet()) {
+        Iterator<CloudEvent> iter = item.getValue();
+        if (!iter.hasNext()) {
+          notDone = false;
+          break;
+        }
+        row.put(item.getKey(), List.of(iter.next()));
+      }
+      if (notDone) {
+        result.add(new RegEventModelTuple(row, from(row)));
+      }
+    }
+    return result;
+  }
+
+  private Collection<RegEventModelTuple> untilStrategy(
+      Map<EventRegistrationBuilder, Collection<CloudEvent>> events, WorkflowPredicate until) {
+    WorkflowModel model = from(events);
+    return !model.asCollection().isEmpty() && until.test(null, null, model)
+        ? List.of(new RegEventModelTuple(events, model))
+        : List.of();
+  }
+
+  private Collection<RegEventModelTuple> untilStrategy(
+      Map<EventRegistrationBuilder, Collection<CloudEvent>> events) {
+    return List.of(new RegEventModelTuple(events, from(events)));
   }
 
   protected void start(CloudEvent ce) {
-    if (until != null && until.test(null, null, definition.application().modelFactory().from(ce))) {
-      close();
-    } else {
-      WorkflowModelCollection model = definition.application().modelFactory().createCollection();
-      model.add(converter.apply(ce));
-      instanceRunner.accept(definition.instance(model));
-    }
-  }
-
-  protected void start(Map<EventRegistrationBuilder, CloudEvent> ces) {
     WorkflowModelCollection model = definition.application().modelFactory().createCollection();
-    ces.values().forEach(ce -> model.add(converter.apply(ce)));
+    model.add(converter.apply(ce));
     WorkflowInstance instance = definition.instance(model);
-    allStrategyCorrelationInfo.addMetadata(instance, ces);
+    instance.addMetadataIfAbsent("CloudEventId", () -> ce.getId());
     instanceRunner.accept(instance);
   }
 
@@ -107,7 +165,7 @@ public class ScheduledEventConsumer implements AutoCloseable {
   public void close() {
     registrations.forEach(eventConsumer::unregister);
     if (untilRegistrations != null) {
-      untilRegistrations.registrations().forEach(eventConsumer::unregister);
+      untilRegistrations.forEach(eventConsumer::unregister);
     }
     safeClose(allStrategyCorrelationInfo);
   }

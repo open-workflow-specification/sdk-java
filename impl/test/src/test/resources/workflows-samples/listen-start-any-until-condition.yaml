@@ -8,7 +8,7 @@ schedule:
     any:
       - with:
           type: com.example.shop.order.placed
-    until: ${.data.orderId == "3"}
+    until: ${any(.data.orderId == "3")}
 do: 
   - setOrderId:
       set:

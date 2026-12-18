@@ -15,8 +15,15 @@
  */
 package cloud.openworkflow.sdk.impl.scheduler;
 
-import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import java.util.function.Function;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
+import io.cloudevents.CloudEvent;
 
-public interface AllStrategyCorrelationInfoFactory
-    extends Function<WorkflowDefinition, AllStrategyCorrelationInfo> {}
+public interface ScheduledEventAccumulator extends AutoCloseable {
+
+  void accumulate(EventRegistrationBuilder reg, CloudEvent event);
+
+  void trigger();
+
+  @Override
+  default void close() {}
+}

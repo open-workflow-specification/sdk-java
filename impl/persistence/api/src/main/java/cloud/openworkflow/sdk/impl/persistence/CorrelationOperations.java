@@ -29,5 +29,5 @@ public interface CorrelationOperations {
 
   default void clearProcessed() {}
 
-  default void removeCloudEvents(Map<String, String> ids) {}
+  default void removeCloudEvents(Map<String, Collection<String>> ids) {}
 }

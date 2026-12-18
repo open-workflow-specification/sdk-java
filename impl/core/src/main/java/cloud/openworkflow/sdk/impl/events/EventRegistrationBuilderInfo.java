@@ -36,8 +36,7 @@ public record EventRegistrationBuilderInfo(
     WorkflowPredicate until) {
 
   public static EventRegistrationBuilderInfo from(WorkflowApplication application, ListenTo to) {
-    return from(
-        application, to, u -> EventRegistrationBuilderInfo.buildUntilPredicate(application, u));
+    return from(application, to, u -> buildUntilPredicate(application, u));
   }
 
   public static EventRegistrationBuilderInfo from(
@@ -70,7 +69,7 @@ public record EventRegistrationBuilderInfo(
     return new EventRegistrationBuilderInfo(registrations, untilRegistrations, until);
   }
 
-  private static WorkflowPredicate buildUntilPredicate(
+  public static WorkflowPredicate buildUntilPredicate(
       WorkflowApplication application, Until until) {
     return until != null && until.getAnyEventUntilCondition() != null
         ? WorkflowUtils.buildPredicate(application, until.getAnyEventUntilCondition())

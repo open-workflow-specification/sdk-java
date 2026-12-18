@@ -19,6 +19,7 @@ import cloud.openworkflow.sdk.api.types.ListenTask;
 import cloud.openworkflow.sdk.api.types.ListenTaskConfiguration;
 import cloud.openworkflow.sdk.api.types.ListenTaskConfiguration.ListenAndReadAs;
 import cloud.openworkflow.sdk.api.types.SubscriptionIterator;
+import cloud.openworkflow.sdk.api.types.Until;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
@@ -57,7 +58,8 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
         WorkflowMutablePosition position, ListenTask task, WorkflowDefinition definition) {
       super(position, task, definition);
       ListenTaskConfiguration listen = task.getListen();
-      registrationInfo = EventRegistrationBuilderInfo.from(application, listen.getTo());
+      registrationInfo =
+          EventRegistrationBuilderInfo.from(application, listen.getTo(), this::buildUntilPredicate);
       SubscriptionIterator forEach = task.getForeach();
       if (forEach != null) {
         loop = TaskExecutorHelper.createExecutorList(position, forEach.getDo(), definition);
@@ -67,6 +69,10 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
           readAs == ListenAndReadAs.ENVELOPE
               ? application.modelFactory()::from
               : ce -> application.modelFactory().from(ce.getData());
+    }
+
+    protected WorkflowPredicate buildUntilPredicate(Until until) {
+      return EventRegistrationBuilderInfo.buildUntilPredicate(application, until);
     }
 
     @Override
