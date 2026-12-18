@@ -40,6 +40,12 @@ import org.junit.jupiter.api.Test;
 
 class ScheduleEventConsumerTest {
 
+  private static final String ORDER_PLACED = "com.example.shop.order.placed";
+  private static final String ORDER_SHIPPED = "com.example.shop.order.shipped";
+  private static final String SHOP_CLOSED = "com.example.shop.order.closed";
+
+  private static int idCounter;
+
   private WorkflowApplication appl;
 
   @BeforeEach
@@ -158,13 +164,50 @@ class ScheduleEventConsumerTest {
         .containsExactlyInAnyOrder("keyboard", "mouse");
   }
 
-  private static final String ORDER_PLACED = "com.example.shop.order.placed";
-  private static final String ORDER_SHIPPED = "com.example.shop.order.shipped";
-
-  private static int idCounter;
-
   private static CloudEvent buildCloudEvent(Object data) {
     return buildCloudEvent("com.example.hospital.events.patients.recover", data);
+  }
+
+  @Test
+  void testScheduleAnyWithUntil() throws IOException {
+    WorkflowDefinition definition =
+        appl.workflowDefinition(
+            readWorkflowFromClasspath("workflows-samples/listen-start-any-until.yaml"));
+    Collection<WorkflowInstance> instances = definition.scheduledInstances();
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "1"))).join());
+
+    appl.eventPublishers().forEach(p -> p.publish(buildCloudEvent(SHOP_CLOSED, Map.of())).join());
+
+    assertThat(instances.iterator().next().output().asJavaObject())
+        .isEqualTo(Map.of("orderId", "1"));
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "2"))).join());
+
+    assertThat(instances).hasSize(1);
+  }
+
+  @Test
+  void testScheduleAnyWithUntilCondition()
+      throws IOException, ExecutionException, InterruptedException {
+    WorkflowDefinition definition =
+        appl.workflowDefinition(
+            readWorkflowFromClasspath("workflows-samples/listen-start-any-until-condition.yaml"));
+    Collection<WorkflowInstance> instances = definition.scheduledInstances();
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "1"))).join());
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "2"))).join());
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "3"))).join());
+
+    assertThat(instances.stream().map(i -> i.output().asJavaObject()).toList())
+        .containsExactlyInAnyOrder(Map.of("orderId", "1"), Map.of("orderId", "2"));
   }
 
   private static CloudEvent buildCloudEvent(String type, Object data) {

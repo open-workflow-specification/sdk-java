@@ -19,7 +19,6 @@ import cloud.openworkflow.sdk.api.types.ListenTask;
 import cloud.openworkflow.sdk.api.types.ListenTaskConfiguration;
 import cloud.openworkflow.sdk.api.types.ListenTaskConfiguration.ListenAndReadAs;
 import cloud.openworkflow.sdk.api.types.SubscriptionIterator;
-import cloud.openworkflow.sdk.api.types.Until;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
@@ -28,7 +27,6 @@ import cloud.openworkflow.sdk.impl.WorkflowModelCollection;
 import cloud.openworkflow.sdk.impl.WorkflowMutablePosition;
 import cloud.openworkflow.sdk.impl.WorkflowPredicate;
 import cloud.openworkflow.sdk.impl.WorkflowStatus;
-import cloud.openworkflow.sdk.impl.WorkflowUtils;
 import cloud.openworkflow.sdk.impl.events.EventConsumer;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderCollection;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
@@ -59,8 +57,7 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
         WorkflowMutablePosition position, ListenTask task, WorkflowDefinition definition) {
       super(position, task, definition);
       ListenTaskConfiguration listen = task.getListen();
-      registrationInfo =
-          EventRegistrationBuilderInfo.from(application, listen.getTo(), this::buildUntilPredicate);
+      registrationInfo = EventRegistrationBuilderInfo.from(application, listen.getTo());
       SubscriptionIterator forEach = task.getForeach();
       if (forEach != null) {
         loop = TaskExecutorHelper.createExecutorList(position, forEach.getDo(), definition);
@@ -70,12 +67,6 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
           readAs == ListenAndReadAs.ENVELOPE
               ? application.modelFactory()::from
               : ce -> application.modelFactory().from(ce.getData());
-    }
-
-    protected WorkflowPredicate buildUntilPredicate(Until until) {
-      return until != null && until.getAnyEventUntilCondition() != null
-          ? WorkflowUtils.buildPredicate(application, until.getAnyEventUntilCondition())
-          : null;
     }
 
     @Override
