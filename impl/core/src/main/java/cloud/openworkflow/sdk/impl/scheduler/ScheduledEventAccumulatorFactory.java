@@ -16,21 +16,15 @@
 package cloud.openworkflow.sdk.impl.scheduler;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
 import io.cloudevents.CloudEvent;
-import java.util.Collection;
-import java.util.Map;
 import java.util.function.Function;
 
 public interface ScheduledEventAccumulatorFactory {
   ScheduledEventAccumulator buildAccumulator(
       WorkflowDefinition definition,
-      Collection<EventRegistrationBuilder> reg,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          validator,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          converter,
+      EventRegistrationBuilderInfo builderInfo,
+      Function<CloudEvent, WorkflowModel> converter,
       ScheduledInstanceRunnable starter);
 }

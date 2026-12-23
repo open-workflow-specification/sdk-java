@@ -210,7 +210,7 @@ class SchedulerEventConsumerTest {
                 == 2);
     assertThat(
             definition.scheduledInstances().stream().map(i -> i.output().asJavaObject()).toList())
-        .containsExactlyInAnyOrder(Map.of("orderId", "1"), Map.of("orderId", "2"));
+        .containsExactlyInAnyOrder(Map.of("orderId", "1"), Map.of("orderId", "4"));
   }
 
   @Test

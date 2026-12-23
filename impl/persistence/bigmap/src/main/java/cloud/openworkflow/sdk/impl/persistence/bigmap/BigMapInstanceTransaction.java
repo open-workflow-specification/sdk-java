@@ -31,6 +31,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -138,12 +139,15 @@ public abstract class BigMapInstanceTransaction<V, T, S, A, C, P>
   }
 
   @Override
-  public void clearProcessed() {
-    deleteAllProcessedMaps();
+  public void clearProcessed(Set<String> ids) {
+    ids.forEach(this::deleteProcessed);
   }
 
   public void removeCloudEvents(Map<String, Collection<String>> ids) {
-    ids.forEach((k, v) -> cloudEvents(k).keySet().removeAll(v));
+    ids.forEach((k, v) -> {
+      Map<String, C> events = cloudEvents(k);
+      v.forEach(events::remove);
+    });
   }
 
   private void clearStatus(WorkflowDefinitionData definition, String key) {
@@ -210,5 +214,5 @@ public abstract class BigMapInstanceTransaction<V, T, S, A, C, P>
 
   protected abstract void removeTasks(String key);
 
-  protected abstract void deleteAllProcessedMaps();
+  protected abstract void deleteProcessed(String regId);
 }

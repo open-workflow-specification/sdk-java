@@ -16,14 +16,12 @@
 package cloud.openworkflow.sdk.impl.persistence;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
-import cloud.openworkflow.sdk.impl.scheduler.RegEventModelTuple;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
 import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulator;
 import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulatorFactory;
 import cloud.openworkflow.sdk.impl.scheduler.ScheduledInstanceRunnable;
 import io.cloudevents.CloudEvent;
-import java.util.Collection;
-import java.util.Map;
 import java.util.function.Function;
 
 public class OperationSchedulerEventAccumulatorFactory implements ScheduledEventAccumulatorFactory {
@@ -40,15 +38,10 @@ public class OperationSchedulerEventAccumulatorFactory implements ScheduledEvent
   @Override
   public ScheduledEventAccumulator buildAccumulator(
       WorkflowDefinition definition,
-      Collection<EventRegistrationBuilder> reg,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          validator,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          converter,
+      EventRegistrationBuilderInfo builderInfo,
+      Function<CloudEvent, WorkflowModel> converter,
       ScheduledInstanceRunnable starter) {
     return new OperationScheduledEventAccumulator(
-        definition, executor, operations, reg, validator, converter, starter);
+        definition, builderInfo, converter, starter, executor, operations);
   }
 }

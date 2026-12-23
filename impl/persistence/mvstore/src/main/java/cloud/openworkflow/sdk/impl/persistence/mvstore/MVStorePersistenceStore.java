@@ -55,6 +55,6 @@ public class MVStorePersistenceStore implements PersistenceInstanceStore {
 
   @Override
   public BigMapInstanceTransaction<byte[], byte[], byte[], byte[], byte[], byte[]> begin() {
-    return new MVStoreTransaction(mvStore, transactionStore, bufferFactory, hashFactory);
+    return new MVStoreTransaction(transactionStore, bufferFactory, hashFactory);
   }
 }

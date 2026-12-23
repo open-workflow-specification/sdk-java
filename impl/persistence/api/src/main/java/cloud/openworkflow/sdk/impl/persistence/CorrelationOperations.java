@@ -18,6 +18,7 @@ package cloud.openworkflow.sdk.impl.persistence;
 import io.cloudevents.CloudEvent;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 
 public interface CorrelationOperations {
 
@@ -27,7 +28,7 @@ public interface CorrelationOperations {
 
   default void markAsProcessed(Map<String, Collection<String>> regCeIds) {}
 
-  default void clearProcessed() {}
+  default void clearProcessed(Set<String> regIds) {}
 
   default void removeCloudEvents(Map<String, Collection<String>> ids) {}
 }

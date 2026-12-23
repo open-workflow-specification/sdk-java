@@ -15,4 +15,4 @@ schedule:
 do: 
   - setOrderId:
       set:
-        orderId: ${$workflow.input[0].data.orderId}
+        orderId: ${last($workflow.input[]).data.orderId}

@@ -15,14 +15,7 @@
  */
 package cloud.openworkflow.sdk.impl.scheduler;
 
-import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
-import io.cloudevents.CloudEvent;
-
 public interface ScheduledEventAccumulator extends AutoCloseable {
-
-  void accumulate(EventRegistrationBuilder reg, CloudEvent event);
-
-  void trigger();
 
   @Override
   default void close() {}
