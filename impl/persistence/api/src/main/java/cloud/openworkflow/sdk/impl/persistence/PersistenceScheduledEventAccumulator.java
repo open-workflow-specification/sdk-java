@@ -17,9 +17,12 @@ package cloud.openworkflow.sdk.impl.persistence;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
 import cloud.openworkflow.sdk.impl.WorkflowInstance;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.WorkflowPredicate;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
+import cloud.openworkflow.sdk.impl.scheduler.AbstractScheduledEventAccumulator;
 import cloud.openworkflow.sdk.impl.scheduler.RegEventModelTuple;
-import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulator;
 import cloud.openworkflow.sdk.impl.scheduler.ScheduledInstanceRunnable;
 import io.cloudevents.CloudEvent;
 import java.util.ArrayList;
@@ -30,82 +33,143 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public abstract class PersistenceScheduledEventAccumulator implements ScheduledEventAccumulator {
+public abstract class PersistenceScheduledEventAccumulator
+    extends AbstractScheduledEventAccumulator {
 
-  protected final WorkflowDefinition definition;
   static final String CLOUD_EVENT_IDS = "CloudEventIds";
-
   private static final String REG_ID_SEPARATOR = ":";
+  private static final Logger logger =
+      LoggerFactory.getLogger(PersistenceScheduledEventAccumulator.class);
+
   private final PersistenceExecutor executor;
   private final Map<EventRegistrationBuilder, String> reg2IdMapping = new HashMap<>();
   private final Map<String, EventRegistrationBuilder> id2RegMapping = new HashMap<>();
 
-  private static final Logger logger =
-      LoggerFactory.getLogger(PersistenceScheduledEventAccumulator.class);
+  private final Map<EventRegistrationBuilder, String> reg2IdUntil = new HashMap<>();
+  private final Map<String, EventRegistrationBuilder> id2RegUntil = new HashMap<>();
 
   private CompletableFuture<Collection<RegEventModelTuple>> completableFuture;
-  private final Function<
-          Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-      validator;
-  private final Function<
-          Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-      converter;
-  private final ScheduledInstanceRunnable starter;
-
-  @Override
-  public void accumulate(EventRegistrationBuilder reg, CloudEvent event) {
-    queueCorrelation(operations -> eventAdded(operations, reg2IdMapping.get(reg), event));
-  }
-
-  @Override
-  public void trigger() {
-    queueCorrelation(operations -> trigger(operations));
-  }
-
-  protected Collection<RegEventModelTuple> trigger(CorrelationOperations operations) {
-    Map<String, Collection<CloudEvent>> events = initMap();
-    operations.retrieveEvents(events);
-    Collection<RegEventModelTuple> result =
-        converter.apply(
-            events.entrySet().stream()
-                .collect(Collectors.toMap(e -> id2RegMapping.get(e.getKey()), Entry::getValue)));
-    markProcessed(operations, result);
-    return result;
-  }
+  private Function<CorrelationOperations, Collection<RegEventModelTuple>> startupCheck;
 
   public PersistenceScheduledEventAccumulator(
       WorkflowDefinition definition,
-      PersistenceExecutor executor,
-      Collection<EventRegistrationBuilder> regs,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          validator,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          converter,
-      ScheduledInstanceRunnable starter) {
-
-    this.definition = definition;
+      EventRegistrationBuilderInfo builderInfo,
+      Function<CloudEvent, WorkflowModel> converter,
+      ScheduledInstanceRunnable starter,
+      PersistenceExecutor executor) {
+    super(definition, builderInfo, converter, starter);
+    this.startupCheck = startupCheck(builderInfo);
     this.executor = executor;
     this.completableFuture = CompletableFuture.completedFuture(List.of());
     int counter = 0;
-    for (EventRegistrationBuilder reg : regs) {
+    for (EventRegistrationBuilder reg : builderInfo.registrations().registrations()) {
       String id = definition.id().toString(REG_ID_SEPARATOR) + REG_ID_SEPARATOR + ++counter;
       id2RegMapping.put(id, reg);
       reg2IdMapping.put(reg, id);
     }
-    this.starter = starter;
-    this.converter = converter;
-    this.validator = validator;
+
+    if (builderInfo.untilRegistrations() != null) {
+      for (EventRegistrationBuilder reg : builderInfo.untilRegistrations().registrations()) {
+        String id = definition.id().toString(REG_ID_SEPARATOR) + REG_ID_SEPARATOR + ++counter;
+        id2RegUntil.put(id, reg);
+        reg2IdUntil.put(reg, id);
+      }
+    }
+  }
+
+  private final Function<CorrelationOperations, Collection<RegEventModelTuple>> startupCheck(
+      EventRegistrationBuilderInfo builderInfo) {
+    if (builderInfo.registrations().isAnd()) {
+      return operations -> startupCheck(operations, this::allStrategy);
+    } else if (builderInfo.until() != null) {
+      return operations ->
+          startupCheck(operations, events -> untilStrategy(events, builderInfo.until()));
+    } else if (builderInfo.untilRegistrations() != null) {
+      return operations ->
+          checkUntil(operations, builderInfo.untilRegistrations().isAnd() ? this::and : this::or);
+
+    } else {
+      return operations -> List.of();
+    }
+  }
+
+  protected final void startupCheck() {
+    queueCorrelation(startupCheck, this::start);
+  }
+
+  protected void accumulate(EventRegistrationBuilder reg, CloudEvent ce) {
+    queueCorrelation(operation -> addEvent(operation, reg2IdMapping.get(reg), ce), null);
+  }
+
+  protected void untilAnd(EventRegistrationBuilder reg, CloudEvent ce) {
+    queueCorrelation(
+        operations -> accumulateUntil(operations, reg2IdUntil.get(reg), ce), this::start);
+  }
+
+  private Collection<RegEventModelTuple> checkUntil(
+      CorrelationOperations operations, Predicate<Map<?, Collection<CloudEvent>>> pred) {
+    Map<String, Collection<CloudEvent>> events = initMap(id2RegUntil);
+    operations.retrieveEvents(events);
+    if (pred.test(events)) {
+      operations.removeCloudEvents(
+          events.entrySet().stream()
+              .collect(
+                  Collectors.toMap(
+                      Entry::getKey, e -> e.getValue().stream().map(CloudEvent::getId).toList())));
+      return trigger(operations);
+    } else {
+      return List.of();
+    }
+  }
+
+  private Collection<RegEventModelTuple> accumulateUntil(
+      CorrelationOperations operations, String reg, CloudEvent ce) {
+    Map<String, Collection<CloudEvent>> events = initMap(id2RegUntil);
+    operations.retrieveEvents(events);
+    events.get(reg).add(ce);
+
+    if (and(events)) {
+      operations.removeCloudEvents(
+          events.entrySet().stream()
+              .collect(
+                  Collectors.toMap(
+                      Entry::getKey, e -> e.getValue().stream().map(CloudEvent::getId).toList())));
+      return trigger(operations);
+    } else {
+      operations.storeEvent(reg, ce);
+      return List.of();
+    }
+  }
+
+  protected void untilOr(EventRegistrationBuilder reg, CloudEvent ce) {
+    queueCorrelation(operations -> trigger(operations), this::start);
+  }
+
+  protected void accumulateAndCheck(EventRegistrationBuilder reg, CloudEvent ce) {
+    queueCorrelation(
+        operations -> eventAdded(operations, reg2IdMapping.get(reg), ce, this::allStrategy),
+        this::start);
+  }
+
+  protected void accumulateOrCheck(
+      EventRegistrationBuilder reg, CloudEvent ce, WorkflowPredicate until) {
+    queueCorrelation(
+        operations ->
+            eventAdded(
+                operations, reg2IdMapping.get(reg), ce, events -> untilStrategy(events, until)),
+        this::start);
   }
 
   protected final void queueCorrelation(
-      Function<CorrelationOperations, Collection<RegEventModelTuple>> function) {
+      Function<CorrelationOperations, Collection<RegEventModelTuple>> function,
+      Consumer<Collection<RegEventModelTuple>> consumer) {
     synchronized (this) {
       this.completableFuture =
           completableFuture
@@ -115,11 +179,13 @@ public abstract class PersistenceScheduledEventAccumulator implements ScheduledE
                     "Exception processing correlation task for definition {}", definition.id(), ex);
                 return List.of();
               });
-      completableFuture.thenAccept(events -> events.forEach(this::start));
+      if (consumer != null) {
+        completableFuture.thenAccept(consumer);
+      }
     }
   }
 
-  private void start(RegEventModelTuple tuple) {
+  protected void start(RegEventModelTuple tuple) {
     WorkflowInstance instance = definition.instance(tuple.model());
     logger.debug("Starting instance {} with events {}", instance.id(), tuple.regs().values());
     instance.addMetadataIfAbsent(
@@ -130,14 +196,25 @@ public abstract class PersistenceScheduledEventAccumulator implements ScheduledE
                     Collectors.toMap(
                         e -> reg2IdMapping.get(e.getKey()),
                         v -> v.getValue().stream().map(CloudEvent::getId).toList())));
-    starter.accept(instance);
+    instanceRunner.accept(instance);
+  }
+
+  private Collection<RegEventModelTuple> addEvent(
+      CorrelationOperations operations, String reg, CloudEvent event) {
+    operations.storeEvent(reg, event);
+    return List.of();
   }
 
   private Collection<RegEventModelTuple> eventAdded(
-      CorrelationOperations operations, String reg, CloudEvent event) {
+      CorrelationOperations operations,
+      String reg,
+      CloudEvent event,
+      Function<
+              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
+          validator) {
     logger.debug(
         "Received event {} for definition {} and registration {}", event, definition.id(), reg);
-    Map<String, Collection<CloudEvent>> events = initMap();
+    Map<String, Collection<CloudEvent>> events = initMap(id2RegMapping);
     operations.retrieveEvents(events);
     events.get(reg).add(event);
     Collection<RegEventModelTuple> result =
@@ -149,18 +226,33 @@ public abstract class PersistenceScheduledEventAccumulator implements ScheduledE
     return result;
   }
 
-  private Map<String, Collection<CloudEvent>> initMap() {
-    return id2RegMapping.keySet().stream()
-        .collect(Collectors.toMap(k -> k, k -> new LinkedHashSet<>()));
+  private static Map<String, Collection<CloudEvent>> initMap(
+      Map<String, EventRegistrationBuilder> mapping) {
+    return mapping.keySet().stream().collect(Collectors.toMap(k -> k, k -> new LinkedHashSet<>()));
   }
 
-  protected final Collection<RegEventModelTuple> startupCheck(CorrelationOperations operations) {
+  private Collection<RegEventModelTuple> startupCheck(
+      CorrelationOperations operations,
+      Function<
+              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
+          validator) {
     logger.debug("Checking cloud events for definition {}", definition.id());
     operations.clearProcessed();
-    Map<String, Collection<CloudEvent>> events = initMap();
+    Map<String, Collection<CloudEvent>> events = initMap(id2RegMapping);
     operations.retrieveEvents(events);
     Collection<RegEventModelTuple> result =
         validator.apply(
+            events.entrySet().stream()
+                .collect(Collectors.toMap(e -> id2RegMapping.get(e.getKey()), Entry::getValue)));
+    markProcessed(operations, result);
+    return result;
+  }
+
+  private Collection<RegEventModelTuple> trigger(CorrelationOperations operations) {
+    Map<String, Collection<CloudEvent>> events = initMap(id2RegMapping);
+    operations.retrieveEvents(events);
+    Collection<RegEventModelTuple> result =
+        toTuples(
             events.entrySet().stream()
                 .collect(Collectors.toMap(e -> id2RegMapping.get(e.getKey()), Entry::getValue)));
     markProcessed(operations, result);

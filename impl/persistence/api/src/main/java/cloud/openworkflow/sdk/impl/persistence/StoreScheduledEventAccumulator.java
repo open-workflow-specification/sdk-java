@@ -16,12 +16,12 @@
 package cloud.openworkflow.sdk.impl.persistence;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
 import cloud.openworkflow.sdk.impl.scheduler.RegEventModelTuple;
 import cloud.openworkflow.sdk.impl.scheduler.ScheduledInstanceRunnable;
 import io.cloudevents.CloudEvent;
 import java.util.Collection;
-import java.util.Map;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,19 +35,14 @@ public class StoreScheduledEventAccumulator extends PersistenceScheduledEventAcc
 
   public StoreScheduledEventAccumulator(
       WorkflowDefinition definition,
+      EventRegistrationBuilderInfo builderInfo,
+      Function<CloudEvent, WorkflowModel> converter,
+      ScheduledInstanceRunnable starter,
       PersistenceExecutor executor,
-      PersistenceInstanceStore store,
-      Collection<EventRegistrationBuilder> regs,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          validator,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          converter,
-      ScheduledInstanceRunnable starter) {
-    super(definition, executor, regs, validator, converter, starter);
+      PersistenceInstanceStore store) {
+    super(definition, builderInfo, converter, starter, executor);
     this.store = store;
-    queueCorrelation(this::startupCheck);
+    startupCheck();
   }
 
   @Override

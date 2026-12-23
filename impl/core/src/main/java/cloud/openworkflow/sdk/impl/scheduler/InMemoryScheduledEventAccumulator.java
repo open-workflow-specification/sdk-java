@@ -16,70 +16,104 @@
 package cloud.openworkflow.sdk.impl.scheduler;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.WorkflowPredicate;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
 import io.cloudevents.CloudEvent;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-public class InMemoryScheduledEventAccumulator implements ScheduledEventAccumulator {
+public class InMemoryScheduledEventAccumulator extends AbstractScheduledEventAccumulator {
 
   private final Map<EventRegistrationBuilder, Collection<CloudEvent>> correlatedEvents;
-
-  private final WorkflowDefinition definition;
-  private final Function<
-          Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-      validator;
-  private final Function<
-          Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-      converter;
-  private final ScheduledInstanceRunnable starter;
+  private Map<EventRegistrationBuilder, Collection<CloudEvent>> untilEvents;
 
   public InMemoryScheduledEventAccumulator(
       WorkflowDefinition definition,
-      Collection<EventRegistrationBuilder> regs,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          validator,
-      Function<
-              Map<EventRegistrationBuilder, Collection<CloudEvent>>, Collection<RegEventModelTuple>>
-          converter,
+      EventRegistrationBuilderInfo builderInfo,
+      Function<CloudEvent, WorkflowModel> converter,
       ScheduledInstanceRunnable starter) {
-    this.definition = definition;
+    super(definition, builderInfo, converter, starter);
     this.correlatedEvents = new HashMap<>();
-    this.starter = starter;
-    this.validator = validator;
-    this.converter = converter;
-    regs.forEach(reg -> correlatedEvents.put(reg, new LinkedHashSet<>()));
+    builderInfo
+        .registrations()
+        .registrations()
+        .forEach(reg -> correlatedEvents.put(reg, new LinkedHashSet<>()));
+    if (builderInfo.untilRegistrations() != null) {
+      this.untilEvents = new HashMap<>();
+      builderInfo
+          .untilRegistrations()
+          .registrations()
+          .forEach(reg -> untilEvents.put(reg, new LinkedHashSet<>()));
+    }
   }
 
   @Override
-  public void accumulate(EventRegistrationBuilder reg, CloudEvent event) {
-    Collection<RegEventModelTuple> result;
+  protected void accumulate(EventRegistrationBuilder reg, CloudEvent ce) {
     synchronized (correlatedEvents) {
-      correlatedEvents.get(reg).add(event);
-      result = validator.apply(correlatedEvents);
-      result.forEach(t -> t.regs().forEach((k, v) -> correlatedEvents.get(k).removeAll(v)));
+      correlatedEvents.get(reg).add(ce);
     }
-    result.forEach(t -> starter.accept(definition.instance(t.model())));
-  }
-
-  @Override
-  public void trigger() {
-    Collection<RegEventModelTuple> result;
-    synchronized (correlatedEvents) {
-      result = converter.apply(correlatedEvents);
-      result.forEach(t -> t.regs().forEach((k, v) -> correlatedEvents.get(k).removeAll(v)));
-    }
-    result.forEach(t -> starter.accept(definition.instance(t.model())));
   }
 
   @Override
   public void close() {
+    super.close();
     if (correlatedEvents != null) {
       correlatedEvents.clear();
     }
+  }
+
+  @Override
+  protected void untilAnd(EventRegistrationBuilder reg, CloudEvent ce) {
+    Collection<RegEventModelTuple> result = List.of();
+    synchronized (untilEvents) {
+      untilEvents.get(reg).add(ce);
+      if (and(correlatedEvents)) {
+        untilEvents.values().forEach(Collection::clear);
+        synchronized (correlatedEvents) {
+          result = toTuples(correlatedEvents);
+          result.forEach(t -> t.regs().forEach((k, v) -> correlatedEvents.get(k).removeAll(v)));
+        }
+      }
+    }
+    result.forEach(this::start);
+  }
+
+  @Override
+  protected void untilOr(EventRegistrationBuilder reg, CloudEvent ce) {
+    Collection<RegEventModelTuple> result;
+    synchronized (correlatedEvents) {
+      result = toTuples(correlatedEvents);
+      result.forEach(t -> t.regs().forEach((k, v) -> correlatedEvents.get(k).removeAll(v)));
+    }
+    result.forEach(this::start);
+  }
+
+  @Override
+  protected void accumulateAndCheck(EventRegistrationBuilder reg, CloudEvent ce) {
+    Collection<RegEventModelTuple> result;
+    synchronized (correlatedEvents) {
+      correlatedEvents.get(reg).add(ce);
+      result = allStrategy(correlatedEvents);
+      result.forEach(t -> t.regs().forEach((k, v) -> correlatedEvents.get(k).removeAll(v)));
+    }
+    result.forEach(this::start);
+  }
+
+  @Override
+  protected void accumulateOrCheck(
+      EventRegistrationBuilder reg, CloudEvent ce, WorkflowPredicate until) {
+    Collection<RegEventModelTuple> result;
+    synchronized (correlatedEvents) {
+      correlatedEvents.get(reg).add(ce);
+      result = untilStrategy(correlatedEvents, until);
+      result.forEach(t -> t.regs().forEach((k, v) -> correlatedEvents.get(k).removeAll(v)));
+    }
+    result.forEach(this::start);
   }
 }
