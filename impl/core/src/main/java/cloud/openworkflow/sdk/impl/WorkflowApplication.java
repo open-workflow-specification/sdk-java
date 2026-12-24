@@ -53,11 +53,11 @@ import cloud.openworkflow.sdk.impl.lifecycle.ce.DefaultLifeCycleCloudEventFactor
 import cloud.openworkflow.sdk.impl.lifecycle.ce.WorkflowLifeCycleCloudEventFactory;
 import cloud.openworkflow.sdk.impl.resources.DefaultResourceLoaderFactory;
 import cloud.openworkflow.sdk.impl.resources.ResourceLoaderFactory;
-import cloud.openworkflow.sdk.impl.scheduler.AllStrategyCorrelationInfoFactory;
 import cloud.openworkflow.sdk.impl.scheduler.CronResolver;
 import cloud.openworkflow.sdk.impl.scheduler.CronResolverFactory;
+import cloud.openworkflow.sdk.impl.scheduler.DefaultSchedulerEventAccumulatorFactory;
 import cloud.openworkflow.sdk.impl.scheduler.DefaultWorkflowScheduler;
-import cloud.openworkflow.sdk.impl.scheduler.InMemoryAllStrategyCorrelationInfo;
+import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulatorFactory;
 import cloud.openworkflow.sdk.impl.scheduler.WorkflowScheduler;
 import cloud.openworkflow.sdk.impl.schema.SchemaValidator;
 import cloud.openworkflow.sdk.impl.schema.SchemaValidatorFactory;
@@ -117,7 +117,7 @@ public class WorkflowApplication implements AutoCloseable {
   private final WorkflowValueResolver<URI> defaultEventSource;
   private final Collection<CallableTaskProxyBuilder> callableProxyBuilders;
   private final CloudEventPredicateFactory cloudEventPredicateFactory;
-  private final AllStrategyCorrelationInfoFactory allStrategyCorrelationInfoFactory;
+  private final ScheduledEventAccumulatorFactory scheduledEventAccumulatorFactory;
   private final WorkflowLifeCycleCloudEventFactory lifeCycleCloudEventFactory;
   private final ScheduledExecutorService schedulerExecutorService;
   private final Set<String> allowedCommands;
@@ -156,7 +156,7 @@ public class WorkflowApplication implements AutoCloseable {
     this.id = builder.id;
     this.callableProxyBuilders = builder.callableProxyBuilders;
     this.cloudEventPredicateFactory = builder.cloudEventPredicateFactory;
-    this.allStrategyCorrelationInfoFactory = builder.allStrategyCorrelationInfoFactory;
+    this.scheduledEventAccumulatorFactory = builder.scheduledEventAccumulatorFactory;
     this.lifeCycleCloudEventFactory = builder.lifeCycleCloudEventFactory;
     this.schedulerExecutorService = builder.schedulerExecutorService;
     this.allowedCommands = Collections.unmodifiableSet(builder.allowedCommands);
@@ -288,7 +288,7 @@ public class WorkflowApplication implements AutoCloseable {
     private URI defaultCatalogURI;
     private WorkflowValueResolver<URI> defaultEventSource;
     private CloudEventPredicateFactory cloudEventPredicateFactory;
-    private AllStrategyCorrelationInfoFactory allStrategyCorrelationInfoFactory;
+    private ScheduledEventAccumulatorFactory scheduledEventAccumulatorFactory;
     private WorkflowLifeCycleCloudEventFactory lifeCycleCloudEventFactory;
     private CronResolverFactory cronResolverFactory;
     private ScheduledExecutorService schedulerExecutorService;
@@ -459,9 +459,9 @@ public class WorkflowApplication implements AutoCloseable {
       return this;
     }
 
-    public Builder withAllStrategyCorrelationInfoFactory(
-        AllStrategyCorrelationInfoFactory allStrategyCorrelationInfoFactory) {
-      this.allStrategyCorrelationInfoFactory = allStrategyCorrelationInfoFactory;
+    public Builder withScheduledEventAccumulatorFactory(
+        ScheduledEventAccumulatorFactory scheduledEventAccumulatorFactory) {
+      this.scheduledEventAccumulatorFactory = scheduledEventAccumulatorFactory;
       return this;
     }
 
@@ -579,9 +579,8 @@ public class WorkflowApplication implements AutoCloseable {
       if (lifeCycleCloudEventFactory == null) {
         lifeCycleCloudEventFactory = new DefaultLifeCycleCloudEventFactory();
       }
-      if (allStrategyCorrelationInfoFactory == null) {
-        allStrategyCorrelationInfoFactory =
-            definition -> InMemoryAllStrategyCorrelationInfo.instance();
+      if (scheduledEventAccumulatorFactory == null) {
+        scheduledEventAccumulatorFactory = new DefaultSchedulerEventAccumulatorFactory();
       }
 
       if (defaultCatalogURI == null) {
@@ -756,8 +755,8 @@ public class WorkflowApplication implements AutoCloseable {
     return callableProxyBuilders;
   }
 
-  public AllStrategyCorrelationInfoFactory allStrategyCorrelationInfoFactory() {
-    return allStrategyCorrelationInfoFactory;
+  public ScheduledEventAccumulatorFactory scheduledEventAccumulatorFactory() {
+    return scheduledEventAccumulatorFactory;
   }
 
   public WorkflowLifeCycleCloudEventFactory lifeCycleCloudEventFactory() {

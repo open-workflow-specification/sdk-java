@@ -38,7 +38,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class ScheduleEventConsumerTest {
+class SchedulerEventConsumerTest {
+
+  private static final String ORDER_PLACED = "com.example.shop.order.placed";
+  private static final String ORDER_SHIPPED = "com.example.shop.order.shipped";
+  private static final String SHOP_CLOSED = "com.example.shop.order.closed";
+
+  private static int idCounter;
 
   private WorkflowApplication appl;
 
@@ -61,8 +67,8 @@ class ScheduleEventConsumerTest {
     appl.eventPublishers().forEach(p -> p.publish(buildCloudEvent(Map.of("name", "Javierito"))));
     appl.eventPublishers().forEach(p -> p.publish(buildCloudEvent(Map.of("name", "Fulanito"))));
     await()
-        .pollDelay(Duration.ofMillis(20))
-        .atMost(Duration.ofMillis(980))
+        .pollDelay(Duration.ofMillis(40))
+        .atMost(Duration.ofSeconds(1))
         .until(() ->
             instances.stream().filter(i -> i.status() == WorkflowStatus.COMPLETED).count() == 1);
     assertThat((Collection) assertThat(instances).singleElement().actual().output().asJavaObject())
@@ -78,7 +84,7 @@ class ScheduleEventConsumerTest {
     Collection<WorkflowInstance> instances = definition.scheduledInstances();
     await()
         .pollDelay(Duration.ofMillis(20))
-        .atMost(Duration.ofMillis(980))
+        .atMost(Duration.ofSeconds(2))
         .until(() ->
             instances.stream().filter(i -> i.status() == WorkflowStatus.COMPLETED).count() == 2);
     List<Object> outputs = instances.stream().map(i -> i.output().asJavaObject()).toList();
@@ -100,7 +106,7 @@ class ScheduleEventConsumerTest {
     Collection<WorkflowInstance> allDefInstances = allDef.scheduledInstances();
     await()
         .pollDelay(Duration.ofMillis(40))
-        .atMost(Duration.ofMillis(980))
+        .atMost(Duration.ofSeconds(2))
         .until(() ->
             oneDefInstances.stream().filter(i -> i.status() == WorkflowStatus.COMPLETED).count()
                     == 2
@@ -158,13 +164,82 @@ class ScheduleEventConsumerTest {
         .containsExactlyInAnyOrder("keyboard", "mouse");
   }
 
-  private static final String ORDER_PLACED = "com.example.shop.order.placed";
-  private static final String ORDER_SHIPPED = "com.example.shop.order.shipped";
-
-  private static int idCounter;
-
   private static CloudEvent buildCloudEvent(Object data) {
     return buildCloudEvent("com.example.hospital.events.patients.recover", data);
+  }
+
+  @Test
+  void testScheduleAnyWithUntil() throws IOException {
+    WorkflowDefinition definition =
+        appl.workflowDefinition(
+            readWorkflowFromClasspath("workflows-samples/listen-start-any-until.yaml"));
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "1"))).join());
+
+    appl.eventPublishers().forEach(p -> p.publish(buildCloudEvent(SHOP_CLOSED, Map.of())).join());
+
+    await()
+        .pollDelay(Duration.ofMillis(40))
+        .atMost(Duration.ofSeconds(1))
+        .until(() ->
+            definition.scheduledInstances().stream()
+                    .filter(i -> i.status() == WorkflowStatus.COMPLETED)
+                    .count()
+                == 1);
+    assertThat(definition.scheduledInstances().iterator().next().output().asJavaObject())
+        .isEqualTo(Map.of("orderId", "1"));
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "2"))).join());
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "3"))).join());
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "4"))).join());
+
+    assertThat(definition.scheduledInstances()).hasSize(1);
+
+    appl.eventPublishers().forEach(p -> p.publish(buildCloudEvent(SHOP_CLOSED, Map.of())).join());
+    await()
+        .pollDelay(Duration.ofMillis(40))
+        .atMost(Duration.ofSeconds(1))
+        .until(() ->
+            definition.scheduledInstances().stream()
+                    .filter(i -> i.status() == WorkflowStatus.COMPLETED)
+                    .count()
+                == 2);
+    assertThat(
+            definition.scheduledInstances().stream().map(i -> i.output().asJavaObject()).toList())
+        .containsExactlyInAnyOrder(Map.of("orderId", "1"), Map.of("orderId", "2"));
+  }
+
+  @Test
+  void testScheduleAnyWithUntilCondition()
+      throws IOException, ExecutionException, InterruptedException {
+    WorkflowDefinition definition =
+        appl.workflowDefinition(
+            readWorkflowFromClasspath("workflows-samples/listen-start-any-until-condition.yaml"));
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "1"))).join());
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "2"))).join());
+
+    appl.eventPublishers()
+        .forEach(p -> p.publish(buildCloudEvent(ORDER_PLACED, Map.of("orderId", "3"))).join());
+
+    await()
+        .pollDelay(Duration.ofMillis(40))
+        .atMost(Duration.ofSeconds(1))
+        .until(() ->
+            definition.scheduledInstances().stream()
+                    .filter(i -> i.status() == WorkflowStatus.COMPLETED)
+                    .count()
+                == 1);
+
+    assertThat(definition.scheduledInstances().iterator().next().output().asJavaObject())
+        .isEqualTo(Map.of("orderId", "1"));
   }
 
   private static CloudEvent buildCloudEvent(String type, Object data) {

@@ -16,23 +16,32 @@
 package cloud.openworkflow.sdk.impl.persistence;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.scheduler.AllStrategyCorrelationInfo;
-import cloud.openworkflow.sdk.impl.scheduler.AllStrategyCorrelationInfoFactory;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
+import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulator;
+import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulatorFactory;
+import cloud.openworkflow.sdk.impl.scheduler.ScheduledInstanceRunnable;
+import io.cloudevents.CloudEvent;
+import java.util.function.Function;
 
-public class OperationAllStrategyCorrelationInfoFactory
-    implements AllStrategyCorrelationInfoFactory {
+public class OperationSchedulerEventAccumulatorFactory implements ScheduledEventAccumulatorFactory {
 
   private final PersistenceExecutor executor;
   private final PersistenceInstanceOperations operations;
 
-  public OperationAllStrategyCorrelationInfoFactory(
+  public OperationSchedulerEventAccumulatorFactory(
       PersistenceExecutor executor, PersistenceInstanceOperations operations) {
     this.executor = executor;
     this.operations = operations;
   }
 
   @Override
-  public AllStrategyCorrelationInfo apply(WorkflowDefinition definition) {
-    return new OperationAllStrategyCorrelationInfo(definition, executor, operations);
+  public ScheduledEventAccumulator buildAccumulator(
+      WorkflowDefinition definition,
+      EventRegistrationBuilderInfo builderInfo,
+      Function<CloudEvent, WorkflowModel> converter,
+      ScheduledInstanceRunnable starter) {
+    return new OperationScheduledEventAccumulator(
+        definition, builderInfo, converter, starter, executor, operations);
   }
 }

@@ -15,8 +15,8 @@
  */
 package cloud.openworkflow.sdk.impl.scheduler;
 
-import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import java.util.function.Function;
+public interface ScheduledEventAccumulator extends AutoCloseable {
 
-public interface AllStrategyCorrelationInfoFactory
-    extends Function<WorkflowDefinition, AllStrategyCorrelationInfo> {}
+  @Override
+  default void close() {}
+}

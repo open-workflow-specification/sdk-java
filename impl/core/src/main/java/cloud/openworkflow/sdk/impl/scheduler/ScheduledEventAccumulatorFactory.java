@@ -13,31 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cloud.openworkflow.sdk.impl.persistence;
+package cloud.openworkflow.sdk.impl.scheduler;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
 import io.cloudevents.CloudEvent;
-import java.util.Collection;
-import java.util.Map;
 import java.util.function.Function;
 
-public class OperationAllStrategyCorrelationInfo extends AbstractAllStrategyCorrelationInfo {
-
-  private final PersistenceInstanceOperations operations;
-
-  public OperationAllStrategyCorrelationInfo(
+public interface ScheduledEventAccumulatorFactory {
+  ScheduledEventAccumulator buildAccumulator(
       WorkflowDefinition definition,
-      PersistenceExecutor executor,
-      PersistenceInstanceOperations operations) {
-    super(definition, executor);
-    this.operations = operations;
-  }
-
-  @Override
-  protected Collection<Map<EventRegistrationBuilder, CloudEvent>> doTransaction(
-      Function<CorrelationOperations, Collection<Map<EventRegistrationBuilder, CloudEvent>>>
-          function) {
-    return function.apply(operations);
-  }
+      EventRegistrationBuilderInfo builderInfo,
+      Function<CloudEvent, WorkflowModel> converter,
+      ScheduledInstanceRunnable starter);
 }

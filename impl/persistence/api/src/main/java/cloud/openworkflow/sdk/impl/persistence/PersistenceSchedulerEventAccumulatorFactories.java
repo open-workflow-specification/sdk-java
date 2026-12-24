@@ -15,19 +15,19 @@
  */
 package cloud.openworkflow.sdk.impl.persistence;
 
-import cloud.openworkflow.sdk.impl.scheduler.AllStrategyCorrelationInfoFactory;
+import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulatorFactory;
 
-public class PersistenceAllStrategyCorrelationInfoFactories {
+public class PersistenceSchedulerEventAccumulatorFactories {
 
-  private PersistenceAllStrategyCorrelationInfoFactories() {}
+  private PersistenceSchedulerEventAccumulatorFactories() {}
 
-  public static AllStrategyCorrelationInfoFactory from(
+  public static ScheduledEventAccumulatorFactory from(
       PersistenceExecutor executor, PersistenceInstanceStore store) {
-    return new StoreAllStrategyCorrelationInfoFactory(executor, store);
+    return new StoreSchedulerEventAccumulatorFactory(executor, store);
   }
 
-  public static AllStrategyCorrelationInfoFactory from(
+  public static ScheduledEventAccumulatorFactory from(
       PersistenceExecutor executor, PersistenceInstanceOperations operations) {
-    return new OperationAllStrategyCorrelationInfoFactory(executor, operations);
+    return new OperationSchedulerEventAccumulatorFactory(executor, operations);
   }
 }

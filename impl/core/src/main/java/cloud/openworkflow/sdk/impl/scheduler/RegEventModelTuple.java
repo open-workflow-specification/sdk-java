@@ -15,24 +15,11 @@
  */
 package cloud.openworkflow.sdk.impl.scheduler;
 
-import cloud.openworkflow.sdk.impl.WorkflowInstance;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
 import io.cloudevents.CloudEvent;
 import java.util.Collection;
 import java.util.Map;
-import java.util.function.Consumer;
 
-public interface AllStrategyCorrelationInfo extends AutoCloseable {
-
-  void init(
-      Collection<EventRegistrationBuilder> reg,
-      Consumer<Map<EventRegistrationBuilder, CloudEvent>> starter);
-
-  void correlate(EventRegistrationBuilder reg, CloudEvent event);
-
-  default void addMetadata(
-      WorkflowInstance instance, Map<EventRegistrationBuilder, CloudEvent> events) {}
-
-  @Override
-  default void close() {}
-}
+public record RegEventModelTuple(
+    Map<EventRegistrationBuilder, Collection<CloudEvent>> regs, WorkflowModel model) {}

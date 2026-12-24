@@ -24,8 +24,6 @@ import java.util.function.Consumer;
 
 public abstract class AbstractPersistenceInstanceWriter implements PersistenceInstanceWriter {
 
-  public static final String CLOUD_EVENT_IDS = "CloudEventIds";
-
   @Override
   public CompletableFuture<Void> started(WorkflowContextData workflowContext) {
     return doStartInstance(
@@ -33,7 +31,7 @@ public abstract class AbstractPersistenceInstanceWriter implements PersistenceIn
           t.writeInstanceData(workflowContext);
           workflowContext
               .instanceData()
-              .findMetadata(CLOUD_EVENT_IDS, Map.class)
+              .findMetadata(PersistenceScheduledEventAccumulator.CLOUD_EVENT_IDS, Map.class)
               .ifPresent(c -> t.removeCloudEvents(c));
         },
         workflowContext);
