@@ -62,7 +62,7 @@
         <version.com.diffplug.spotless>3.12.0</version.com.diffplug.spotless>
         <version.compiler.plugin>3.16.0</version.compiler.plugin>
         <version.com.github.os72.protoc.jar>3.11.4</version.com.github.os72.protoc.jar>
-        <version.com.google.protobuf.protobuf.java.util>4.37.0</version.com.google.protobuf.protobuf.java.util>
+        <version.com.google.protobuf.protobuf.java.util>4.37.1</version.com.google.protobuf.protobuf.java.util>
         <version.deploy.plugin>3.2.0</version.deploy.plugin>
         <version.enforcer.plugin>3.7.0</version.enforcer.plugin>
         <version.failsafe.plugin>3.7.0</version.failsafe.plugin>
@@ -82,7 +82,7 @@
 
 
         <!-- Dependencies versions, please keep in alphabetical order -->
-        <version.awaitility>4.4.0</version.awaitility>
+        <version.awaitility>4.4.1</version.awaitility>
         <version.com.google.protobuf.java>4.32.1</version.com.google.protobuf.java>
         <version.com.fasterxml.jackson>2.23.1</version.com.fasterxml.jackson>
         <version.com.fasterxml.jackson.annotations>2.23</version.com.fasterxml.jackson.annotations>
