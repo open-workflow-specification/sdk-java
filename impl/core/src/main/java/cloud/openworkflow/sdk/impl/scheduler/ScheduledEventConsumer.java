@@ -18,77 +18,29 @@ package cloud.openworkflow.sdk.impl.scheduler;
 import static cloud.openworkflow.sdk.impl.WorkflowUtils.safeClose;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.WorkflowInstance;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
-import cloud.openworkflow.sdk.impl.WorkflowModelCollection;
-import cloud.openworkflow.sdk.impl.events.EventConsumer;
-import cloud.openworkflow.sdk.impl.events.EventRegistration;
-import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
 import io.cloudevents.CloudEvent;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Map;
 import java.util.function.Function;
 
 public class ScheduledEventConsumer implements AutoCloseable {
 
-  private final Function<CloudEvent, WorkflowModel> converter;
-  private final WorkflowDefinition definition;
-  private final EventRegistrationBuilderInfo builderInfo;
-  private final EventConsumer eventConsumer;
-  private final ScheduledInstanceRunnable instanceRunner;
-  private final Collection<EventRegistration> registrations = new ArrayList<>();
-  private AllStrategyCorrelationInfo allStrategyCorrelationInfo;
+  private ScheduledEventAccumulator scheduledEventAccumulator;
 
   public ScheduledEventConsumer(
       WorkflowDefinition definition,
       Function<CloudEvent, WorkflowModel> converter,
       EventRegistrationBuilderInfo builderInfo,
       ScheduledInstanceRunnable instanceRunner) {
-    this.definition = definition;
-    this.converter = converter;
-    this.builderInfo = builderInfo;
-    this.instanceRunner = instanceRunner;
-    this.eventConsumer = definition.application().eventConsumer();
-
-    if (builderInfo.registrations().isAnd()
-        && builderInfo.registrations().registrations().size() > 1) {
-      this.allStrategyCorrelationInfo =
-          definition.application().allStrategyCorrelationInfoFactory().apply(definition);
-      Collection<EventRegistrationBuilder> registrationBuilders =
-          builderInfo.registrations().registrations();
-      allStrategyCorrelationInfo.init(registrationBuilders, this::start);
-      registrationBuilders.forEach(reg ->
-          registrations.add(
-              eventConsumer.register(
-                  reg, ce -> allStrategyCorrelationInfo.correlate(reg, (CloudEvent) ce))));
-    } else {
-      builderInfo
-          .registrations()
-          .registrations()
-          .forEach(
-              reg -> registrations.add(eventConsumer.register(reg, ce -> start((CloudEvent) ce))));
-    }
-  }
-
-  protected void start(CloudEvent ce) {
-    WorkflowModelCollection model = definition.application().modelFactory().createCollection();
-    model.add(converter.apply(ce));
-    instanceRunner.accept(definition.instance(model));
-  }
-
-  protected void start(Map<EventRegistrationBuilder, CloudEvent> ces) {
-    WorkflowModelCollection model = definition.application().modelFactory().createCollection();
-    ces.values().forEach(ce -> model.add(converter.apply(ce)));
-    WorkflowInstance instance = definition.instance(model);
-    allStrategyCorrelationInfo.addMetadata(instance, ces);
-    instanceRunner.accept(instance);
+    this.scheduledEventAccumulator =
+        definition
+            .application()
+            .scheduledEventAccumulatorFactory()
+            .buildAccumulator(definition, builderInfo, converter, instanceRunner);
   }
 
   @Override
   public void close() {
-    registrations.forEach(eventConsumer::unregister);
-    safeClose(allStrategyCorrelationInfo);
+    safeClose(scheduledEventAccumulator);
   }
 }

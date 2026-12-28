@@ -16,13 +16,13 @@
 package cloud.openworkflow.sdk.impl.persistence.mvstore;
 
 import cloud.openworkflow.sdk.impl.persistence.PersistenceInstanceStore;
-import cloud.openworkflow.sdk.impl.persistence.test.AbstractStoreCorrelationPersistenceTest;
+import cloud.openworkflow.sdk.impl.persistence.test.StoreScheduledEventAccumulatorPersistenceTest;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.AfterEach;
 
-public class MVStoreCorrelationTest extends AbstractStoreCorrelationPersistenceTest {
+public class MVStoreCorrelationTest extends StoreScheduledEventAccumulatorPersistenceTest {
 
   private static final String DB_NAME = "dbtest.db";
 

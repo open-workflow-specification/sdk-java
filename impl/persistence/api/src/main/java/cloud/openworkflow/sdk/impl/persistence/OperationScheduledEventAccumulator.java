@@ -16,28 +16,34 @@
 package cloud.openworkflow.sdk.impl.persistence;
 
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilder;
+import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
+import cloud.openworkflow.sdk.impl.scheduler.RegEventModelTuple;
+import cloud.openworkflow.sdk.impl.scheduler.ScheduledInstanceRunnable;
 import io.cloudevents.CloudEvent;
 import java.util.Collection;
-import java.util.Map;
 import java.util.function.Function;
 
-public class OperationAllStrategyCorrelationInfo extends AbstractAllStrategyCorrelationInfo {
+public class OperationScheduledEventAccumulator extends PersistenceScheduledEventAccumulator {
 
   private final PersistenceInstanceOperations operations;
 
-  public OperationAllStrategyCorrelationInfo(
+  public OperationScheduledEventAccumulator(
       WorkflowDefinition definition,
+      EventRegistrationBuilderInfo builderInfo,
+      Function<CloudEvent, WorkflowModel> converter,
+      ScheduledInstanceRunnable starter,
       PersistenceExecutor executor,
       PersistenceInstanceOperations operations) {
-    super(definition, executor);
+    super(definition, builderInfo, converter, starter, executor);
     this.operations = operations;
+    startupCheck();
+    register(builderInfo);
   }
 
   @Override
-  protected Collection<Map<EventRegistrationBuilder, CloudEvent>> doTransaction(
-      Function<CorrelationOperations, Collection<Map<EventRegistrationBuilder, CloudEvent>>>
-          function) {
+  protected Collection<RegEventModelTuple> doTransaction(
+      Function<CorrelationOperations, Collection<RegEventModelTuple>> function) {
     return function.apply(operations);
   }
 }

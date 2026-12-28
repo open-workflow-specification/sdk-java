@@ -103,7 +103,7 @@ public class WorkflowDefinition implements AutoCloseable, WorkflowDefinitionData
             scheduler.eventConsumer(
                 definition,
                 application.modelFactory()::from,
-                EventRegistrationBuilderInfo.from(application, schedule.getOn(), x -> null));
+                EventRegistrationBuilderInfo.from(application, schedule.getOn()));
       }
       if (schedule.getAfter() != null) {
         application

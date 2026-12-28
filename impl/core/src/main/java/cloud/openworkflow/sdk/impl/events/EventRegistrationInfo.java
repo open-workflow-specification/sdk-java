@@ -29,6 +29,13 @@ public record EventRegistrationInfo(
   public static final <T> EventRegistrationInfo build(
       EventRegistrationBuilderCollection builderInfo,
       BiConsumer<CloudEvent, CompletableFuture<T>> consumer,
+      EventConsumer eventConsumer) {
+    return build(builderInfo, consumer, eventConsumer, null, null);
+  }
+
+  public static final <T> EventRegistrationInfo build(
+      EventRegistrationBuilderCollection builderInfo,
+      BiConsumer<CloudEvent, CompletableFuture<T>> consumer,
       EventConsumer eventConsumer,
       WorkflowContext workflow,
       TaskContext task) {

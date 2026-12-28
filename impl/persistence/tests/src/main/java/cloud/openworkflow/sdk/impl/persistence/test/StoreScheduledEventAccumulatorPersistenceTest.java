@@ -15,18 +15,18 @@
  */
 package cloud.openworkflow.sdk.impl.persistence.test;
 
-import cloud.openworkflow.sdk.impl.persistence.PersistenceAllStrategyCorrelationInfoFactories;
-import cloud.openworkflow.sdk.impl.persistence.PersistenceInstanceOperations;
-import cloud.openworkflow.sdk.impl.scheduler.AllStrategyCorrelationInfoFactory;
+import cloud.openworkflow.sdk.impl.persistence.PersistenceInstanceStore;
+import cloud.openworkflow.sdk.impl.persistence.PersistenceSchedulerEventAccumulatorFactories;
+import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulatorFactory;
 
-public abstract class AbstractOperationsCorrelationPersistenceTest
-    extends AbstractCorrelationPersistenceTest {
+public abstract class StoreScheduledEventAccumulatorPersistenceTest
+    extends AbstractScheduledEventAccumulatorPersistenceTest {
 
   @Override
-  protected AllStrategyCorrelationInfoFactory getAllStrategyCorrelationInfoFactory() {
-    return PersistenceAllStrategyCorrelationInfoFactories.from(
-        persistenceExecutor(), persistenceOperations());
+  protected ScheduledEventAccumulatorFactory getAllStrategyCorrelationInfoFactory() {
+    return PersistenceSchedulerEventAccumulatorFactories.from(
+        persistenceExecutor(), persistenceStore());
   }
 
-  protected abstract PersistenceInstanceOperations persistenceOperations();
+  protected abstract PersistenceInstanceStore persistenceStore();
 }

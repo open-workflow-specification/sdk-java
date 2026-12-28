@@ -27,7 +27,7 @@ import cloud.openworkflow.sdk.impl.events.InMemoryEvents;
 import cloud.openworkflow.sdk.impl.jackson.JsonUtils;
 import cloud.openworkflow.sdk.impl.persistence.AsyncPersistenceExecutor;
 import cloud.openworkflow.sdk.impl.persistence.PersistenceExecutor;
-import cloud.openworkflow.sdk.impl.scheduler.AllStrategyCorrelationInfoFactory;
+import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventAccumulatorFactory;
 import io.cloudevents.CloudEvent;
 import io.cloudevents.core.builder.CloudEventBuilder;
 import io.cloudevents.jackson3.JsonCloudEventData;
@@ -40,7 +40,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-public abstract class AbstractCorrelationPersistenceTest {
+public abstract class AbstractScheduledEventAccumulatorPersistenceTest {
 
   private WorkflowApplication app;
   private WorkflowDefinition definition;
@@ -54,12 +54,12 @@ public abstract class AbstractCorrelationPersistenceTest {
         WorkflowApplication.builder()
             .withEventConsumer(inMemoryEvents)
             .withEventPublisher(inMemoryEvents)
-            .withAllStrategyCorrelationInfoFactory(getAllStrategyCorrelationInfoFactory())
+            .withScheduledEventAccumulatorFactory(getAllStrategyCorrelationInfoFactory())
             .build();
     definition = app.workflowDefinition(readWorkflowFromClasspath("listen-start-all.yaml"));
   }
 
-  protected abstract AllStrategyCorrelationInfoFactory getAllStrategyCorrelationInfoFactory();
+  protected abstract ScheduledEventAccumulatorFactory getAllStrategyCorrelationInfoFactory();
 
   protected PersistenceExecutor persistenceExecutor() {
     return new AsyncPersistenceExecutor();

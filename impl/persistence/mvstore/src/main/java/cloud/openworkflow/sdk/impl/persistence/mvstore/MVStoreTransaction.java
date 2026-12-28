@@ -22,7 +22,6 @@ import cloud.openworkflow.sdk.impl.marshaller.WorkflowBufferFactory;
 import cloud.openworkflow.sdk.impl.persistence.bigmap.BytesMapInstanceTransaction;
 import cloud.openworkflow.sdk.impl.persistence.hashing.HashFactory;
 import java.util.Map;
-import org.h2.mvstore.MVStore;
 import org.h2.mvstore.tx.Transaction;
 import org.h2.mvstore.tx.TransactionMap;
 import org.h2.mvstore.tx.TransactionStore;
@@ -32,16 +31,13 @@ public class MVStoreTransaction extends BytesMapInstanceTransaction {
   private static final String PROCESSED_PREFIX = "PROCESSED" + ID_SEPARATOR;
 
   private final Transaction transaction;
-  private final MVStore store;
 
   public MVStoreTransaction(
-      MVStore store,
       TransactionStore transactionStore,
       WorkflowBufferFactory bufferFactory,
       HashFactory hashFactory) {
     super(bufferFactory, hashFactory);
     transaction = transactionStore.begin();
-    this.store = store;
   }
 
   protected static String identifier(Workflow workflow, String sep) {
@@ -111,10 +107,8 @@ public class MVStoreTransaction extends BytesMapInstanceTransaction {
   }
 
   @Override
-  protected void deleteAllProcessedMaps() {
-    store.getMapNames().stream()
-        .filter(s -> s.startsWith(PROCESSED_PREFIX))
-        .forEach(s -> transaction.removeMap(transaction.openMap(s)));
+  protected void deleteProcessed(String regId) {
+    transaction.removeMap(transaction.openMap(PROCESSED_PREFIX + regId));
   }
 
   @Override

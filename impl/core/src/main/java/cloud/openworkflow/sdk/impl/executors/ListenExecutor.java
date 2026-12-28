@@ -28,7 +28,6 @@ import cloud.openworkflow.sdk.impl.WorkflowModelCollection;
 import cloud.openworkflow.sdk.impl.WorkflowMutablePosition;
 import cloud.openworkflow.sdk.impl.WorkflowPredicate;
 import cloud.openworkflow.sdk.impl.WorkflowStatus;
-import cloud.openworkflow.sdk.impl.WorkflowUtils;
 import cloud.openworkflow.sdk.impl.events.EventConsumer;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderCollection;
 import cloud.openworkflow.sdk.impl.events.EventRegistrationBuilderInfo;
@@ -73,9 +72,7 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
     }
 
     protected WorkflowPredicate buildUntilPredicate(Until until) {
-      return until != null && until.getAnyEventUntilCondition() != null
-          ? WorkflowUtils.buildPredicate(application, until.getAnyEventUntilCondition())
-          : null;
+      return EventRegistrationBuilderInfo.buildUntilPredicate(application, until);
     }
 
     @Override
