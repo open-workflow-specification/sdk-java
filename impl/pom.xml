@@ -9,7 +9,7 @@
     <name>Serverless Workflow :: Impl</name>
     <packaging>pom</packaging>
     <properties>
-        <version.com.h2database>2.5.252</version.com.h2database>
+        <version.com.h2database>2.6.260</version.com.h2database>
         <version.com.github.f4b6a3>5.2.4</version.com.github.f4b6a3>
         <version.jakarta.ws.rs>4.0.0</version.jakarta.ws.rs>
         <version.net.thisptr>1.6.5</version.net.thisptr>
@@ -17,7 +17,7 @@
         <version.com.cronutils>9.2.1</version.com.cronutils>
         <version.docker.java>3.7.1</version.docker.java>
         <version.org.graalvm.polyglot>25.6.5.1</version.org.graalvm.polyglot>
-        <version.org.a2aproject.sdk>1.5.1.Final</version.org.a2aproject.sdk>
+        <version.org.a2aproject.sdk>1.6.0.Final</version.org.a2aproject.sdk>
         <version.com.google.code.gson>2.15.0</version.com.google.code.gson>
     </properties>
     <dependencyManagement>
