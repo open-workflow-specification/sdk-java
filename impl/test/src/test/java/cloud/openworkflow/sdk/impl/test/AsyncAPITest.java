@@ -17,9 +17,13 @@ package cloud.openworkflow.sdk.impl.test;
 
 import static cloud.openworkflow.sdk.api.WorkflowReader.readWorkflowFromClasspath;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
+import cloud.openworkflow.sdk.impl.WorkflowException;
+import cloud.openworkflow.sdk.impl.WorkflowInstance;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProvider;
@@ -27,6 +31,7 @@ import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiInboundMessage;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiSubscriptionHandle;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -36,6 +41,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
@@ -51,17 +58,12 @@ import org.junit.jupiter.api.Test;
 public class AsyncAPITest {
 
   private static WorkflowApplication app;
-  private static byte[] asyncApiSpec;
   private static InMemoryAsyncApiChannelProvider channelProvider;
 
   private MockWebServer specServer;
 
   @BeforeAll
-  static void init() throws IOException {
-    try (InputStream is =
-        AsyncAPITest.class.getResourceAsStream("/schema/asyncapi/asyncapi.yaml")) {
-      asyncApiSpec = is.readAllBytes();
-    }
+  static void init() {
     channelProvider = new InMemoryAsyncApiChannelProvider();
     app =
         WorkflowApplication.builder()
@@ -86,11 +88,19 @@ public class AsyncAPITest {
                 new MockResponse().setHeader("Content-Type", "application/yaml");
             return "HEAD".equals(request.getMethod())
                 ? response
-                : response.setBody(new Buffer().write(asyncApiSpec));
+                : response.setBody(new Buffer().write(readSpec(request.getPath())));
           }
         });
     specServer.start(8889);
     channelProvider.reset();
+  }
+
+  private static byte[] readSpec(String path) {
+    try (InputStream is = AsyncAPITest.class.getResourceAsStream("/schema/asyncapi" + path)) {
+      return is.readAllBytes();
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   @AfterEach
@@ -233,9 +243,87 @@ public class AsyncAPITest {
         .containsEntry("message", "Two");
   }
 
+  @Test
+  void testSubscribeWithWhilePolicy() throws Exception {
+    channelProvider.preloadMessages(
+        "chat/inbox", List.of(message("One"), message("Two"), message("Three")));
+
+    WorkflowModel result = start("asyncapi-subscribe-while").get(10, TimeUnit.SECONDS);
+
+    assertThat(result.asCollection()).hasSize(2);
+  }
+
+  @Test
+  void testSubscribeTimeoutReturnsPartialResult() throws Exception {
+    channelProvider.preloadMessages("chat/inbox", List.of(message("Only one")));
+
+    WorkflowModel result = start("asyncapi-subscribe-timeout").get(10, TimeUnit.SECONDS);
+
+    assertThat(result.asCollection()).hasSize(1);
+    assertThat(channelProvider.lastSubscription()).isCompleted();
+  }
+
+  @Test
+  void testSubscribeFailsWhenForeachFails() throws Exception {
+    channelProvider.preloadMessages("chat/inbox", List.of(message("Bad")));
+
+    CompletableFuture<WorkflowModel> future = start("asyncapi-subscribe-foreach-error");
+
+    assertThatThrownBy(() -> future.get(10, TimeUnit.SECONDS))
+        .isInstanceOf(ExecutionException.class)
+        .hasRootCauseInstanceOf(WorkflowException.class);
+    assertThat(channelProvider.lastSubscription()).isCompleted();
+  }
+
+  @Test
+  void testSubscribeFailsWhenConnectionIsLost() throws Exception {
+    CompletableFuture<WorkflowModel> future = start("asyncapi-subscribe-amount");
+    await().until(() -> channelProvider.lastSubscription() != null);
+
+    channelProvider.lastSubscription().completeExceptionally(new IOException("connection lost"));
+
+    assertThatThrownBy(() -> future.get(10, TimeUnit.SECONDS))
+        .hasRootCauseMessage("connection lost");
+  }
+
+  @Test
+  void testCancelUnsubscribes() throws Exception {
+    WorkflowInstance instance = instance("asyncapi-subscribe-amount");
+    instance.start();
+    await().until(() -> channelProvider.lastSubscription() != null);
+
+    instance.cancel();
+
+    await().untilAsserted(() -> assertThat(channelProvider.lastSubscription()).isCompleted());
+  }
+
+  @Test
+  void testPublishV2WithServerVariables() throws Exception {
+    start("asyncapi-publish-v2").get(10, TimeUnit.SECONDS);
+
+    AsyncApiChannelInfo info = channelProvider.published().get(0).info();
+    assertThat(info.serverUri()).hasToString("mqtt://staging.example.com:1883");
+    assertThat(info.channel()).isEqualTo("greetings");
+  }
+
+  private static WorkflowInstance instance(String name) throws IOException {
+    return app.workflowDefinition(
+            readWorkflowFromClasspath("workflows-samples/asyncapi/" + name + ".yaml"))
+        .instance();
+  }
+
+  private static CompletableFuture<WorkflowModel> start(String name) throws IOException {
+    return instance(name).start();
+  }
+
+  private static AsyncApiInboundMessage message(String text) {
+    return new AsyncApiInboundMessage(Map.of("message", text), Map.of(), Optional.empty());
+  }
+
   static class InMemoryAsyncApiChannelProvider implements AsyncApiChannelProvider {
     private final List<PublishRecord> publishedMessages = new CopyOnWriteArrayList<>();
     private final Map<String, List<AsyncApiInboundMessage>> preloaded = new ConcurrentHashMap<>();
+    private volatile CompletableFuture<Void> lastSubscription;
 
     @Override
     public CompletableFuture<Void> publish(
@@ -252,6 +340,7 @@ public class AsyncAPITest {
       if (messages != null) {
         messages.forEach(messageConsumer);
       }
+      lastSubscription = closed;
       return new AsyncApiSubscriptionHandle() {
         @Override
         public void unsubscribe() {
@@ -276,6 +365,11 @@ public class AsyncAPITest {
     void reset() {
       publishedMessages.clear();
       preloaded.clear();
+      lastSubscription = null;
+    }
+
+    CompletableFuture<Void> lastSubscription() {
+      return lastSubscription;
     }
 
     record PublishRecord(

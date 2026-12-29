@@ -16,29 +16,23 @@
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
 import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
-import cloud.openworkflow.sdk.api.types.AsyncApiMessageConsumptionPolicyAmount;
 import cloud.openworkflow.sdk.api.types.AsyncApiMessageConsumptionPolicyUnion;
 import cloud.openworkflow.sdk.api.types.AsyncApiServer;
 import cloud.openworkflow.sdk.api.types.ExternalResource;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
-import cloud.openworkflow.sdk.impl.WorkflowModelCollection;
-import cloud.openworkflow.sdk.impl.WorkflowModelFactory;
 import cloud.openworkflow.sdk.impl.WorkflowPredicate;
 import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
 import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import cloud.openworkflow.sdk.impl.executors.CallableTask;
 import cloud.openworkflow.sdk.impl.executors.TaskExecutor;
-import cloud.openworkflow.sdk.impl.executors.TaskExecutorHelper;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 
 class AsyncAPIExecutor implements CallableTask {
 
@@ -109,7 +103,7 @@ class AsyncAPIExecutor implements CallableTask {
     UnifiedAsyncAPI.Server server = resolveServer(asyncApi);
     String resolvedChannel = resolveChannel(asyncApi);
     String url = substituteVariables(server.effectiveUrl(), server);
-    URI serverUri = URI.create(server.protocol() + "://" + url);
+    URI serverUri = URI.create(url.contains("://") ? url : server.protocol() + "://" + url);
 
     return authProvider
         .map(auth ->
@@ -211,100 +205,8 @@ class AsyncAPIExecutor implements CallableTask {
       WorkflowContext workflowContext,
       TaskContext taskContext,
       WorkflowModel input) {
-    WorkflowModelFactory factory = workflowContext.definition().application().modelFactory();
-    WorkflowModelCollection collection = factory.createCollection();
-    CompletableFuture<WorkflowModel> result = new CompletableFuture<>();
-
-    AsyncApiSubscriptionHandle handle =
-        provider.subscribe(
-            channelInfo,
-            msg -> {
-              synchronized (collection) {
-                if (result.isDone()) {
-                  return;
-                }
-                WorkflowModel messageModel = toWorkflowModel(factory, msg);
-                if (subscribeConfig.filterPredicate().isPresent()
-                    && !subscribeConfig
-                        .filterPredicate()
-                        .get()
-                        .test(workflowContext, taskContext, messageModel)) {
-                  return;
-                }
-                WorkflowModel processedModel =
-                    processMessage(messageModel, collection, workflowContext, taskContext);
-                collection.add(processedModel);
-                if (isConsumptionPolicySatisfied(workflowContext, taskContext, collection)) {
-                  result.complete(collection);
-                }
-              }
-            });
-
-    result.whenComplete((r, ex) -> handle.unsubscribe());
-
-    subscribeConfig
-        .consumeTimeout()
-        .ifPresent(resolver -> {
-          Duration duration = resolver.apply(workflowContext, taskContext, input);
-          CompletableFuture.delayedExecutor(duration.toMillis(), TimeUnit.MILLISECONDS)
-              .execute(() -> {
-                synchronized (collection) {
-                  if (!result.isDone()) {
-                    result.complete(collection);
-                  }
-                }
-              });
-        });
-
-    return result;
-  }
-
-  private WorkflowModel processMessage(
-      WorkflowModel messageModel,
-      WorkflowModelCollection collection,
-      WorkflowContext workflowContext,
-      TaskContext taskContext) {
-    if (subscribeConfig.foreachExecutor() != null) {
-      taskContext.variables().put(subscribeConfig.foreachItem(), messageModel);
-      taskContext.variables().put(subscribeConfig.foreachAt(), collection.size());
-      return TaskExecutorHelper.processTaskList(
-              subscribeConfig.foreachExecutor(),
-              workflowContext,
-              Optional.of(taskContext),
-              messageModel)
-          .join();
-    }
-    return messageModel;
-  }
-
-  private WorkflowModel toWorkflowModel(WorkflowModelFactory factory, AsyncApiInboundMessage msg) {
-    Map<String, Object> map = new HashMap<>();
-    map.put("payload", msg.payload());
-    map.put("headers", msg.headers());
-    msg.correlationId().ifPresent(id -> map.put("correlationId", id));
-    return factory.from(map);
-  }
-
-  private boolean isConsumptionPolicySatisfied(
-      WorkflowContext workflowContext,
-      TaskContext taskContext,
-      WorkflowModelCollection collection) {
-    AsyncApiMessageConsumptionPolicyUnion policy = subscribeConfig.consumePolicy();
-    if (policy == null) {
-      return false;
-    }
-    AsyncApiMessageConsumptionPolicyAmount amount =
-        policy.getAsyncApiMessageConsumptionPolicyAmount();
-    if (amount != null) {
-      return collection.size() >= amount.getAmount();
-    }
-    if (subscribeConfig.whilePredicate().isPresent()) {
-      return !subscribeConfig.whilePredicate().get().test(workflowContext, taskContext, collection);
-    }
-    if (subscribeConfig.untilPredicate().isPresent()) {
-      return subscribeConfig.untilPredicate().get().test(workflowContext, taskContext, collection);
-    }
-    return false;
+    return new AsyncApiMessageCollector(subscribeConfig, workflowContext, taskContext)
+        .collect(provider, channelInfo, input);
   }
 
   private AsyncApiChannelProvider lookupProvider(

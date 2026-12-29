@@ -1,0 +1,21 @@
+asyncapi: 2.6.0
+info:
+  title: Greeting Service
+  version: 1.0.0
+
+servers:
+  broker:
+    url: mqtt://{environment}.example.com:{port}
+    protocol: mqtt
+    variables:
+      environment:
+        default: dev
+      port:
+        default: '1883'
+
+channels:
+  greetings:
+    subscribe:
+      message:
+        payload:
+          type: object
