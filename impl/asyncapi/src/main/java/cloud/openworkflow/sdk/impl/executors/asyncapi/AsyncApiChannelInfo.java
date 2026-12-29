@@ -15,6 +15,7 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
+import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import cloud.openworkflow.sdk.impl.AuthorizationDescriptor;
 import java.net.URI;
 import java.util.Optional;
@@ -22,6 +23,9 @@ import java.util.Optional;
 /**
  * Resolved information needed to reach a channel.
  *
+ * @param protocol the protocol of the server
+ * @param secure whether the document defines the secure variant of the protocol, like {@code
+ *     kafka-secure} or {@code mqtts}
  * @param authorization credentials for the server, if any. For the {@code Basic} scheme the
  *     parameter is the Base64 encoding of {@code user:password}; for {@code Bearer} it is the token
  * @param bindings protocol specific information defined in the document
@@ -30,6 +34,7 @@ public record AsyncApiChannelInfo(
     URI serverUri,
     String channel,
     String operation,
-    String protocol,
+    AsyncApiProtocol protocol,
+    boolean secure,
     Optional<AuthorizationDescriptor> authorization,
     AsyncApiBindings bindings) {}

@@ -32,7 +32,4 @@ public record AsyncApiBindings(
     Map<String, Object> channel,
     Map<String, Object> operation,
     Map<String, Map<String, Object>> messages) {
-
-  public static final AsyncApiBindings EMPTY =
-      new AsyncApiBindings(Map.of(), Map.of(), Map.of(), Map.of());
 }

@@ -128,7 +128,23 @@ try (KafkaChannelProvider kafka = new KafkaChannelProvider(Map.of("group.id", "m
 }
 ```
 
-The map accepts any Kafka client property. If they are not configured, `group.id` and `client.id` are taken from the [Kafka operation binding](https://github.com/asyncapi/bindings/blob/master/kafka/README.md#operation) of the AsyncAPI document, as long as it allows a single value. The `topic` of the channel binding is also honored, as well as the `key` of the message binding when the operation has a single message.
+Several providers can be registered together. The one that supports the protocol of the server is used:
+
+```java
+AsyncApiChannelProviders providers = AsyncApiChannelProviders.of(kafka, custom);
+```
+
+To control how Kafka clients are created, or the threads being used, build the provider with a `KafkaClientFactory` and an `ExecutorService`:
+
+```java
+KafkaChannelProvider.builder()
+    .withClientProperties(properties)
+    .withClientFactory(factory)
+    .withExecutor(executor)
+    .build();
+```
+
+The client properties accept any Kafka client property. If they are not configured, `group.id` and `client.id` are taken from the [Kafka operation binding](https://github.com/asyncapi/bindings/blob/master/kafka/README.md#operation) of the AsyncAPI document, as long as it allows a single value. The `topic` of the channel binding is also honored, as well as the `key` of the message binding when the operation has a single message.
 
 Providers for other protocols can read the server, channel, operation and message bindings of the document from `AsyncApiChannelInfo.bindings()`.
 

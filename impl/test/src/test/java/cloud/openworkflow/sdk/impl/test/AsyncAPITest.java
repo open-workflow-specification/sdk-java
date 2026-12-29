@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.fluent.spec.WorkflowBuilder;
 import cloud.openworkflow.sdk.fluent.spec.dsl.CallAsyncAPISpec;
@@ -35,6 +36,7 @@ import cloud.openworkflow.sdk.impl.WorkflowInstance;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProvider;
+import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProviders;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiInboundMessage;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiMessageHandler;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiSubscriptionHandle;
@@ -48,6 +50,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -130,7 +133,7 @@ public class AsyncAPITest {
     InMemoryAsyncApiChannelProvider.PublishRecord record = channelProvider.published().get(0);
     assertThat(record.info().channel()).isEqualTo("greetings");
     assertThat(record.info().operation()).isEqualTo("greet");
-    assertThat(record.info().protocol()).isEqualTo("kafka");
+    assertThat(record.info().protocol()).isEqualTo(AsyncApiProtocol.KAFKA);
     assertThat(record.info().serverUri().toString()).isEqualTo("kafka://127.0.0.1:9092");
     assertThat(record.payload()).containsEntry("greeting", "Hello, World!");
     assertThat(record.headers()).containsEntry("content-type", "application/json");
@@ -397,11 +400,62 @@ public class AsyncAPITest {
 
   private static WorkflowModel run(CallAsyncAPISpec spec, Map<String, Object> input)
       throws Exception {
+    return run(app, spec, input);
+  }
+
+  private static WorkflowModel run(
+      WorkflowApplication app, CallAsyncAPISpec spec, Map<String, Object> input) throws Exception {
     return app.workflowDefinition(workflow(spec)).instance(input).start().get(10, TimeUnit.SECONDS);
   }
 
   private static Optional<AuthorizationDescriptor> publishedAuthorization() {
     return channelProvider.published().get(0).info().authorization();
+  }
+
+  @Test
+  void testProviderIsSelectedByProtocol() throws Exception {
+    InMemoryAsyncApiChannelProvider kafka =
+        new InMemoryAsyncApiChannelProvider(AsyncApiProtocol.KAFKA);
+    InMemoryAsyncApiChannelProvider mqtt =
+        new InMemoryAsyncApiChannelProvider(AsyncApiProtocol.MQTT);
+    kafka.preloadMessages("chat/inbox", List.of(message("Hello")));
+    try (AsyncApiChannelProviders providers = AsyncApiChannelProviders.of(kafka, mqtt);
+        WorkflowApplication multiApp = application(providers)) {
+      run(multiApp, publish(), Map.of());
+      run(multiApp, spec().operation("chatInbox").consumeAmount(1), Map.of());
+      run(multiApp, publishV2(), Map.of());
+    }
+
+    assertThat(kafka.published()).hasSize(1);
+    assertThat(kafka.lastSubscribed().protocol()).isEqualTo(AsyncApiProtocol.KAFKA);
+    assertThat(mqtt.published()).hasSize(1);
+    assertThat(mqtt.published().get(0).info().protocol()).isEqualTo(AsyncApiProtocol.MQTT);
+    assertThat(List.of(kafka.closed, mqtt.closed)).containsOnly(true);
+  }
+
+  @Test
+  void testUnsupportedProtocolFails() {
+    try (WorkflowApplication kafkaApp =
+        application(new InMemoryAsyncApiChannelProvider(AsyncApiProtocol.KAFKA))) {
+      assertThatThrownBy(() -> run(kafkaApp, publishV2(), Map.of()))
+          .rootCause()
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("'mqtt'");
+    }
+  }
+
+  private static WorkflowApplication application(AsyncApiChannelProvider provider) {
+    return WorkflowApplication.builder()
+        .withAdditionalObject(
+            AsyncApiChannelProvider.ASYNC_API_CHANNEL_PROVIDER, (w, t) -> provider)
+        .build();
+  }
+
+  private static CallAsyncAPISpec publishV2() {
+    return asyncapi()
+        .document("http://127.0.0.1:8889/asyncapi-v2.yaml")
+        .channel("greetings")
+        .message(Map.of("greeting", "hello"));
   }
 
   @Test
@@ -430,6 +484,8 @@ public class AsyncAPITest {
         Map.of());
 
     AsyncApiChannelInfo info = channelProvider.published().get(0).info();
+    assertThat(info.protocol()).isEqualTo(AsyncApiProtocol.WS);
+    assertThat(info.secure()).isTrue();
     assertThat(info.bindings().messages())
         .containsOnly(Map.entry("greeting", Map.of("custom", Map.of("priority", 1))));
   }
@@ -449,6 +505,23 @@ public class AsyncAPITest {
   }
 
   static class InMemoryAsyncApiChannelProvider implements AsyncApiChannelProvider {
+    private final Set<AsyncApiProtocol> protocols;
+    private volatile boolean closed;
+
+    InMemoryAsyncApiChannelProvider(AsyncApiProtocol... protocols) {
+      this.protocols = Set.of(protocols);
+    }
+
+    @Override
+    public boolean supports(AsyncApiProtocol protocol) {
+      return protocols.isEmpty() || protocols.contains(protocol);
+    }
+
+    @Override
+    public void close() {
+      closed = true;
+    }
+
     private final List<PublishRecord> publishedMessages = new CopyOnWriteArrayList<>();
     private final Map<String, List<AsyncApiInboundMessage>> preloaded = new ConcurrentHashMap<>();
     private volatile CompletableFuture<Void> lastSubscription;

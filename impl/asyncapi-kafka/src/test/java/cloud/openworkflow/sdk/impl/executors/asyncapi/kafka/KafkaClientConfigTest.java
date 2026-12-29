@@ -17,6 +17,7 @@ package cloud.openworkflow.sdk.impl.executors.asyncapi.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiBindings;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import java.net.URI;
@@ -62,6 +63,14 @@ class KafkaClientConfigTest {
   }
 
   @Test
+  void secureServersUseSsl() {
+    assertThat(KafkaClientConfig.producer(info(Map.of(), Map.of(), true), Map.of()))
+        .containsEntry("security.protocol", "SSL");
+    assertThat(KafkaClientConfig.producer(info(Map.of(), Map.of(), false), Map.of()))
+        .containsEntry("security.protocol", "PLAINTEXT");
+  }
+
+  @Test
   void messageKeyIsUsedOnlyIfThereIsASingleMessage() {
     Map<String, Object> keyed = Map.of("kafka", Map.of("key", Map.of("const", "k")));
 
@@ -75,11 +84,19 @@ class KafkaClientConfigTest {
 
   private static AsyncApiChannelInfo info(
       Map<String, Object> operationBinding, Map<String, Map<String, Object>> messages) {
+    return info(operationBinding, messages, false);
+  }
+
+  private static AsyncApiChannelInfo info(
+      Map<String, Object> operationBinding,
+      Map<String, Map<String, Object>> messages,
+      boolean secure) {
     return new AsyncApiChannelInfo(
         URI.create("kafka://localhost:9092"),
         "topic",
         "receive",
-        "kafka",
+        AsyncApiProtocol.KAFKA,
+        secure,
         Optional.empty(),
         new AsyncApiBindings(Map.of(), Map.of(), Map.of("kafka", operationBinding), messages));
   }

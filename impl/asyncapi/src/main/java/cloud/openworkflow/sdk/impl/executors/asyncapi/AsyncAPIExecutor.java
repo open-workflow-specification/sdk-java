@@ -91,7 +91,8 @@ class AsyncAPIExecutor implements CallableTask {
         .load(document, AsyncAPIReader::read, workflowContext, taskContext, input)
         .thenCompose(asyncApi -> resolveChannelInfo(asyncApi, workflowContext, taskContext))
         .thenCompose(channelInfo -> {
-          AsyncApiChannelProvider provider = lookupProvider(workflowContext, taskContext);
+          AsyncApiChannelProvider provider =
+              lookupProvider(channelInfo.protocol(), workflowContext, taskContext);
           if (publishConfig != null) {
             return doPublish(provider, channelInfo, workflowContext, taskContext, input);
           } else {
@@ -107,6 +108,7 @@ class AsyncAPIExecutor implements CallableTask {
     String url = substituteVariables(server.effectiveUrl(), server);
     URI serverUri = URI.create(url.contains("://") ? url : server.protocol() + "://" + url);
 
+    ServerProtocol protocol = ServerProtocol.from(server.protocol());
     AsyncApiBindings bindings =
         new AsyncApiBindingsReader(asyncApi.components())
             .read(server, resolvedChannel.channel(), resolvedChannel.operation());
@@ -117,7 +119,8 @@ class AsyncAPIExecutor implements CallableTask {
                 serverUri,
                 resolvedChannel.address(),
                 operationName != null ? operationName : channelName,
-                server.protocol(),
+                protocol.type(),
+                protocol.secure(),
                 authorization,
                 bindings));
   }
@@ -232,6 +235,16 @@ class AsyncAPIExecutor implements CallableTask {
       WorkflowModel input) {
     return new AsyncApiMessageCollector(subscribeConfig, workflowContext, taskContext)
         .collect(provider, channelInfo, input);
+  }
+
+  private AsyncApiChannelProvider lookupProvider(
+      AsyncApiProtocol protocol, WorkflowContext workflowContext, TaskContext taskContext) {
+    AsyncApiChannelProvider provider = lookupProvider(workflowContext, taskContext);
+    if (!provider.supports(protocol)) {
+      throw new IllegalStateException(
+          "The registered AsyncApiChannelProvider does not support protocol '" + protocol + "'");
+    }
+    return provider;
   }
 
   private AsyncApiChannelProvider lookupProvider(

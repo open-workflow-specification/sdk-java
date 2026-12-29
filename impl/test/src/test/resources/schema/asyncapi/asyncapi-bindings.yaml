@@ -6,7 +6,7 @@ info:
 servers:
   broker:
     host: 127.0.0.1:9092
-    protocol: custom
+    protocol: wss
 
 channels:
   greetings:

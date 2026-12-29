@@ -15,15 +15,29 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
+import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-public interface AsyncApiChannelProvider {
+/**
+ * Communicates with the servers of one or more protocols. Use {@link AsyncApiChannelProviders} to
+ * register several of them in the same application.
+ */
+public interface AsyncApiChannelProvider extends AutoCloseable {
   String ASYNC_API_CHANNEL_PROVIDER = "asyncApiChannelProvider";
+
+  /**
+   * @param protocol the protocol of the server, regardless of being its secure variant
+   * @return whether this provider can communicate with servers using that protocol
+   */
+  boolean supports(AsyncApiProtocol protocol);
 
   CompletableFuture<Void> publish(
       AsyncApiChannelInfo info, Map<String, Object> payload, Map<String, Object> headers);
 
   AsyncApiSubscriptionHandle subscribe(
       AsyncApiChannelInfo info, AsyncApiMessageHandler messageHandler);
+
+  @Override
+  default void close() {}
 }

@@ -15,20 +15,23 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi.kafka;
 
+import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProvider;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiMessageHandler;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiSubscriptionHandle;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import org.apache.kafka.clients.producer.KafkaProducer;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.kafka.common.serialization.ByteArraySerializer;
 
 /**
  * {@link AsyncApiChannelProvider} for the {@code kafka} and {@code kafka-secure} protocols. The
@@ -43,15 +46,17 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
  * <p>The provider keeps connections open and must be closed by whoever creates it, after closing
  * the workflow application.
  */
-public class KafkaChannelProvider implements AsyncApiChannelProvider, AutoCloseable {
+public class KafkaChannelProvider implements AsyncApiChannelProvider {
+
+  private static final long CLOSE_TIMEOUT_SECONDS = 5;
 
   private final Map<String, Object> clientProperties;
+  private final KafkaClientFactory clientFactory;
   private final Map<Map<String, Object>, Producer<byte[], byte[]>> producers =
       new ConcurrentHashMap<>();
   private final Set<KafkaSubscription> subscriptions = ConcurrentHashMap.newKeySet();
-  private final ExecutorService executor =
-      Executors.newCachedThreadPool(
-          Thread.ofPlatform().daemon().name("asyncapi-kafka-", 0).factory());
+  private final ExecutorService executor;
+  private final boolean ownsExecutor;
 
   public KafkaChannelProvider() {
     this(Map.of());
@@ -61,7 +66,71 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider, AutoClosea
    * @param clientProperties additional Kafka client properties, applied to producers and consumers
    */
   public KafkaChannelProvider(Map<String, Object> clientProperties) {
-    this.clientProperties = Map.copyOf(clientProperties);
+    this(builder().withClientProperties(clientProperties));
+  }
+
+  private KafkaChannelProvider(Builder builder) {
+    this.clientProperties = builder.clientProperties;
+    this.clientFactory = builder.clientFactory;
+    this.ownsExecutor = builder.executor == null;
+    this.executor =
+        ownsExecutor
+            ? Executors.newCachedThreadPool(
+                Thread.ofPlatform().daemon().name("asyncapi-kafka-", 0).factory())
+            : builder.executor;
+  }
+
+  public static Builder builder() {
+    return new Builder();
+  }
+
+  public static class Builder {
+    private Map<String, Object> clientProperties = Map.of();
+    private KafkaClientFactory clientFactory = new KafkaClientFactory() {};
+    private ExecutorService executor;
+
+    private Builder() {}
+
+    /**
+     * @param clientProperties additional Kafka client properties, applied to producers and
+     *     consumers
+     * @return this builder
+     */
+    public Builder withClientProperties(Map<String, Object> clientProperties) {
+      this.clientProperties = Map.copyOf(clientProperties);
+      return this;
+    }
+
+    /**
+     * @param clientFactory factory used to create producers and consumers
+     * @return this builder
+     */
+    public Builder withClientFactory(KafkaClientFactory clientFactory) {
+      this.clientFactory = Objects.requireNonNull(clientFactory);
+      return this;
+    }
+
+    /**
+     * Sets the executor used to publish and to poll messages. Every active subscription keeps one
+     * thread busy, so its size limits the number of concurrent subscriptions. The provider never
+     * shuts it down.
+     *
+     * @param executor the executor
+     * @return this builder
+     */
+    public Builder withExecutor(ExecutorService executor) {
+      this.executor = Objects.requireNonNull(executor);
+      return this;
+    }
+
+    public KafkaChannelProvider build() {
+      return new KafkaChannelProvider(this);
+    }
+  }
+
+  @Override
+  public boolean supports(AsyncApiProtocol protocol) {
+    return protocol == AsyncApiProtocol.KAFKA;
   }
 
   @Override
@@ -76,11 +145,11 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider, AutoClosea
         () -> {
           // Tokens are rotated, caching their producers would leak connections
           if (KafkaClientConfig.usesToken(info)) {
-            try (Producer<byte[], byte[]> producer = newProducer(config)) {
+            try (Producer<byte[], byte[]> producer = clientFactory.producer(info, config)) {
               send(producer, message);
             }
           } else {
-            send(producers.computeIfAbsent(config, KafkaChannelProvider::newProducer), message);
+            send(producers.computeIfAbsent(config, c -> clientFactory.producer(info, c)), message);
           }
         },
         executor);
@@ -89,27 +158,38 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider, AutoClosea
   @Override
   public AsyncApiSubscriptionHandle subscribe(
       AsyncApiChannelInfo info, AsyncApiMessageHandler messageHandler) {
+    Consumer<byte[], byte[]> consumer =
+        clientFactory.consumer(info, KafkaClientConfig.consumer(info, clientProperties));
     KafkaSubscription subscription =
-        new KafkaSubscription(
-            KafkaClientConfig.consumer(info, clientProperties),
-            KafkaBindings.topic(info),
-            messageHandler);
+        new KafkaSubscription(consumer, KafkaBindings.topic(info), messageHandler);
     subscriptions.add(subscription);
     subscription.closed().whenComplete((__, ex) -> subscriptions.remove(subscription));
-    executor.execute(subscription);
+    try {
+      executor.execute(subscription);
+    } catch (RejectedExecutionException ex) {
+      subscriptions.remove(subscription);
+      consumer.close();
+      throw ex;
+    }
     return subscription;
   }
 
   @Override
   public void close() {
-    subscriptions.forEach(KafkaSubscription::unsubscribe);
-    executor.shutdown();
+    CompletableFuture<?>[] closing =
+        subscriptions.stream()
+            .peek(KafkaSubscription::unsubscribe)
+            .map(KafkaSubscription::closed)
+            .toArray(CompletableFuture[]::new);
+    CompletableFuture.allOf(closing)
+        .exceptionally(ex -> null)
+        .completeOnTimeout(null, CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .join();
+    if (ownsExecutor) {
+      executor.shutdown();
+    }
     producers.values().forEach(Producer::close);
     producers.clear();
-  }
-
-  private static Producer<byte[], byte[]> newProducer(Map<String, Object> config) {
-    return new KafkaProducer<>(config, new ByteArraySerializer(), new ByteArraySerializer());
   }
 
   private static void send(

@@ -24,10 +24,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.TopicPartition;
-import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 
 class KafkaSubscription implements AsyncApiSubscriptionHandle, Runnable {
 
@@ -40,9 +38,9 @@ class KafkaSubscription implements AsyncApiSubscriptionHandle, Runnable {
   private final CompletableFuture<Void> closing = new CompletableFuture<>();
   private final CompletableFuture<Void> closed = new CompletableFuture<>();
 
-  KafkaSubscription(Map<String, Object> config, String topic, AsyncApiMessageHandler handler) {
-    this.consumer =
-        new KafkaConsumer<>(config, new ByteArrayDeserializer(), new ByteArrayDeserializer());
+  KafkaSubscription(
+      Consumer<byte[], byte[]> consumer, String topic, AsyncApiMessageHandler handler) {
+    this.consumer = consumer;
     this.topic = topic;
     this.handler = handler;
   }

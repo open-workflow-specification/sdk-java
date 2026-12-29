@@ -15,23 +15,26 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi.kafka;
 
+import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import cloud.openworkflow.sdk.impl.AuthorizationDescriptor;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.config.SaslConfigs;
 import org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule;
 import org.apache.kafka.common.security.plain.PlainLoginModule;
+import org.apache.kafka.common.serialization.ByteArrayDeserializer;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 
 class KafkaClientConfig {
 
-  private static final String PROTOCOL = "kafka";
-  private static final String SECURE_PROTOCOL = "kafka-secure";
   private static final String BASIC = "Basic";
   private static final String BEARER = "Bearer";
 
@@ -39,7 +42,10 @@ class KafkaClientConfig {
 
   static Map<String, Object> producer(
       AsyncApiChannelInfo info, Map<String, Object> clientProperties) {
-    return common(info, clientProperties);
+    Map<String, Object> config = common(info, clientProperties);
+    config.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
+    config.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
+    return Collections.unmodifiableMap(config);
   }
 
   static Map<String, Object> consumer(
@@ -52,7 +58,9 @@ class KafkaClientConfig {
     config.putIfAbsent(ConsumerConfig.GROUP_ID_CONFIG, "openworkflow-" + UUID.randomUUID());
     config.putIfAbsent(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "latest");
     config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
-    return config;
+    config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
+    config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class);
+    return Collections.unmodifiableMap(config);
   }
 
   static boolean usesToken(AsyncApiChannelInfo info) {
@@ -61,15 +69,15 @@ class KafkaClientConfig {
 
   private static Map<String, Object> common(
       AsyncApiChannelInfo info, Map<String, Object> clientProperties) {
-    boolean secure = SECURE_PROTOCOL.equals(info.protocol());
-    if (!secure && !PROTOCOL.equals(info.protocol())) {
+    if (info.protocol() != AsyncApiProtocol.KAFKA) {
       throw new IllegalArgumentException(
           "Protocol '" + info.protocol() + "' is not supported by the Kafka channel provider");
     }
+
     Map<String, Object> config = new HashMap<>();
     config.put(
         CommonClientConfigs.SECURITY_PROTOCOL_CONFIG,
-        (info.authorization().isPresent() ? "SASL_" : "") + (secure ? "SSL" : "PLAINTEXT"));
+        (info.authorization().isPresent() ? "SASL_" : "") + (info.secure() ? "SSL" : "PLAINTEXT"));
     config.putAll(clientProperties);
     config.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, info.serverUri().getRawAuthority());
     info.authorization().ifPresent(authorization -> authenticate(config, authorization));

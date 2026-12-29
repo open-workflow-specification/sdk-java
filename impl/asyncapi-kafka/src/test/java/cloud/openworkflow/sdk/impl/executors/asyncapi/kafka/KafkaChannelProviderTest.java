@@ -23,6 +23,7 @@ import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.timeoutSeconds;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import cloud.openworkflow.sdk.fluent.spec.WorkflowBuilder;
 import cloud.openworkflow.sdk.fluent.spec.configurers.AuthenticationConfigurer;
 import cloud.openworkflow.sdk.fluent.spec.dsl.CallAsyncAPISpec;
@@ -41,9 +42,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -61,6 +69,8 @@ class KafkaChannelProviderTest {
   private static final String PASSWORD = "pa\"ss\\word";
 
   @Container private static final KafkaContainer kafka = new KafkaContainer(IMAGE);
+  public static final AsyncApiBindings ASYNC_API_BINDINGS =
+          new AsyncApiBindings(Map.of(), Map.of(), Map.of(), Map.of());
 
   // Backslashes are escaped twice: for the broker properties file and for the JAAS configuration
   @Container
@@ -223,15 +233,60 @@ class KafkaChannelProviderTest {
   }
 
   @Test
+  void customFactoryAndExecutorAreUsed() throws Exception {
+    send("1");
+    List<String> created = new CopyOnWriteArrayList<>();
+    Set<String> threads = ConcurrentHashMap.newKeySet();
+    KafkaClientFactory factory =
+        new KafkaClientFactory() {
+          @Override
+          public Producer<byte[], byte[]> producer(
+              AsyncApiChannelInfo info, Map<String, Object> config) {
+            threads.add(Thread.currentThread().getName());
+            created.add("producer " + info.operation());
+            return KafkaClientFactory.super.producer(info, config);
+          }
+
+          @Override
+          public Consumer<byte[], byte[]> consumer(
+              AsyncApiChannelInfo info, Map<String, Object> config) {
+            created.add("consumer " + info.operation());
+            Map<String, Object> custom = new HashMap<>(config);
+            custom.put("auto.offset.reset", "earliest");
+            custom.put("max.poll.interval.ms", 900_000);
+            return KafkaClientFactory.super.consumer(info, custom);
+          }
+        };
+    ExecutorService executor =
+        Executors.newCachedThreadPool(Thread.ofPlatform().daemon().name("custom").factory());
+    try {
+      try (KafkaChannelProvider provider =
+          KafkaChannelProvider.builder()
+              .withClientFactory(factory)
+              .withExecutor(executor)
+              .build()) {
+        assertThat(payloads(consume(provider, spec(kafka).consumeAmount(1)))).containsExactly(1);
+        run(provider, spec(kafka).operation("send").message(Map.of("a", 1)), Map.of());
+      }
+      assertThat(created).containsExactly("consumer receive", "producer send");
+      assertThat(threads).containsExactly("custom");
+      assertThat(executor.isShutdown()).isFalse();
+    } finally {
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
   void otherProtocolsAreRejected() {
     AsyncApiChannelInfo info =
         new AsyncApiChannelInfo(
             URI.create("mqtt://localhost:1883"),
             "topic",
             "send",
-            "mqtt",
+            AsyncApiProtocol.MQTT,
+            false,
             Optional.empty(),
-            AsyncApiBindings.EMPTY);
+            ASYNC_API_BINDINGS);
     try (KafkaChannelProvider provider = new KafkaChannelProvider()) {
       assertThatThrownBy(() -> provider.publish(info, Map.of(), Map.of()))
           .isInstanceOf(IllegalArgumentException.class)
