@@ -30,8 +30,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedCollection;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -62,7 +64,7 @@ public class WorkflowMutableInstance implements WorkflowInstance {
   private Lock statusLock = new ReentrantLock();
   private Map<CompletableFuture<TaskContext>, TaskContext> suspended;
 
-  private Collection<CompletableFuture<?>> cancelables =
+  private SequencedCollection<TaskContext> activeContext =
       Collections.synchronizedList(new ArrayList<>());
 
   private Collection<CompletableFuture<Boolean>> outOfOrderListeners =
@@ -176,6 +178,7 @@ public class WorkflowMutableInstance implements WorkflowInstance {
     additionalObjects.clear();
     workflowContext.definition().removeInstance(this);
     outOfOrderListeners.clear();
+    activeContext.clear();
     return ignored;
   }
 
@@ -375,6 +378,14 @@ public class WorkflowMutableInstance implements WorkflowInstance {
                     l -> l.onWorkflowResumed(new WorkflowResumedEvent(workflowContext)))));
   }
 
+  public void addActiveTaskContext(TaskContext context) {
+    activeContext.addFirst(context);
+  }
+
+  public void removeActiveTaskContext(TaskContext context) {
+    activeContext.remove(context);
+  }
+
   private WorkflowStatus internalResume() {
     WorkflowStatus result;
     try {
@@ -441,31 +452,35 @@ public class WorkflowMutableInstance implements WorkflowInstance {
 
   private CompletableFuture<Boolean> internalCancel() {
     WorkflowStatus prevState;
-    Collection<CompletableFuture<?>> toCancel = null;
+    Collection<TaskContext> toCancel;
     try {
       statusLock.lock();
       if (TaskExecutorHelper.isActive(status.get())) {
-        toCancel = new ArrayList<>(cancelables);
-        cancelables.clear();
         prevState = status.getAndSet(WorkflowStatus.CANCELLED);
+        toCancel = new ArrayList<>(activeContext);
       } else {
         prevState = WorkflowStatus.CANCELLED;
+        toCancel = List.of();
       }
     } finally {
       statusLock.unlock();
     }
     CompletableFuture<Boolean> result =
         outOfOrder(
-            publishStatusChange(prevState, WorkflowStatus.CANCELLED)
-                .thenCompose(changed ->
-                    publishEvent(
-                        changed,
-                        workflowContext,
-                        l -> l.onWorkflowCancelled(new WorkflowCancelledEvent(workflowContext)))));
-
-    if (prevState != WorkflowStatus.CANCELLED && toCancel != null) {
-      toCancel.forEach(t -> t.cancel(true));
-    }
+                publishStatusChange(prevState, WorkflowStatus.CANCELLED)
+                    .thenCompose(changed ->
+                        publishEvent(
+                            changed,
+                            workflowContext,
+                            l ->
+                                l.onWorkflowCancelled(
+                                    new WorkflowCancelledEvent(workflowContext)))))
+            .thenApply(changed -> {
+              if (changed) {
+                toCancel.forEach(TaskContext::cancel);
+              }
+              return changed;
+            });
     return result;
   }
 
@@ -474,25 +489,6 @@ public class WorkflowMutableInstance implements WorkflowInstance {
       outOfOrderListeners.add(future);
     }
     return future;
-  }
-
-  public void addCancelable(CompletableFuture<?> cancelable) {
-    statusLock.lock();
-    if (status.get() == WorkflowStatus.CANCELLED) {
-      statusLock.unlock();
-      cancelable.cancel(true);
-    } else {
-      cancelables.add(cancelable);
-      statusLock.unlock();
-      cancelable.thenAccept(__ -> {
-        try {
-          statusLock.lock();
-          cancelables.remove(cancelable);
-        } finally {
-          statusLock.unlock();
-        }
-      });
-    }
   }
 
   @Override

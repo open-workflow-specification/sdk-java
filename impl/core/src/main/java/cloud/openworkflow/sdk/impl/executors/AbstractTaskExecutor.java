@@ -34,6 +34,7 @@ import cloud.openworkflow.sdk.impl.WorkflowError;
 import cloud.openworkflow.sdk.impl.WorkflowException;
 import cloud.openworkflow.sdk.impl.WorkflowFilter;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.WorkflowMutableInstance;
 import cloud.openworkflow.sdk.impl.WorkflowMutablePosition;
 import cloud.openworkflow.sdk.impl.WorkflowPosition;
 import cloud.openworkflow.sdk.impl.WorkflowPredicate;
@@ -205,13 +206,15 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
   public CompletableFuture<TaskContext> apply(
       WorkflowContext workflowContext, Optional<TaskContext> parentContext, WorkflowModel input) {
     TaskContext taskContext = new TaskContext(input, position, parentContext, taskName, task);
-    workflowContext.instance().restoreContext(workflowContext, taskContext);
+    WorkflowMutableInstance instance = workflowContext.instance();
+    instance.restoreContext(workflowContext, taskContext);
     CompletableFuture<TaskContext> completable = CompletableFuture.completedFuture(taskContext);
     if (!TaskExecutorHelper.isActive(workflowContext)) {
       return completable;
     } else if (taskContext.isCompleted()) {
       return executeNext(completable, workflowContext);
     } else if (ifFilter.map(f -> f.test(workflowContext, taskContext, input)).orElse(true)) {
+      instance.addActiveTaskContext(taskContext);
       taskContext.iteration(workflowContext.instance().incIteration(position));
       completable =
           completable
@@ -261,7 +264,8 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
                   handleException(
                       workflowContext,
                       taskContext,
-                      e instanceof CompletionException ? e.getCause() : e));
+                      e instanceof CompletionException ? e.getCause() : e))
+              .whenComplete((__, ___) -> instance.removeActiveTaskContext(taskContext));
       if (timeout.isPresent()) {
         completable =
             completable

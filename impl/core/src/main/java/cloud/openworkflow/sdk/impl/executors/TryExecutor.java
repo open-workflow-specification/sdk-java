@@ -225,6 +225,7 @@ public class TryExecutor extends RegularTaskExecutor<TryTask> {
     retryIntervalExecutor.ifPresent(r -> r.init(workflow, taskContext, model));
     CompletableFuture<WorkflowModel> taskFuture =
         TaskExecutorHelper.processTaskList(taskExecutor, workflow, Optional.of(taskContext), model);
+    taskContext.addCancelable(taskFuture);
     return cancellingFutureTimeout(taskFuture, attemptDuration, workflow, taskContext, model)
         .exceptionallyCompose(e -> handleException(e, workflow, taskContext));
   }
@@ -313,21 +314,7 @@ public class TryExecutor extends RegularTaskExecutor<TryTask> {
             .map(d -> d.apply(workflowContext, taskContext, model))
             .orElse(Duration.ZERO)
             .toMillis();
-    return timeout > 0
-        ? originalFuture
-            .copy()
-            .orTimeout(timeout, TimeUnit.MILLISECONDS)
-            .whenComplete((v, e) -> cancelIfTimeout(e, originalFuture))
-        : originalFuture;
-  }
-
-  private static void cancelIfTimeout(Throwable e, CompletableFuture<WorkflowModel> taskFuture) {
-    if (!taskFuture.isDone()) {
-      Throwable realException = e instanceof CompletionException ? e.getCause() : e;
-      if (realException instanceof TimeoutException) {
-        taskFuture.cancel(true);
-      }
-    }
+    return timeout > 0 ? originalFuture.orTimeout(timeout, TimeUnit.MILLISECONDS) : originalFuture;
   }
 
   private static Optional<Predicate<WorkflowError>> buildErrorFilter(CatchErrors errors) {

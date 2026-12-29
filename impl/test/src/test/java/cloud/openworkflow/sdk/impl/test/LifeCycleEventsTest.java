@@ -66,17 +66,25 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 class LifeCycleEventsTest {
 
   private static WorkflowApplication appl;
   private static Collection<CloudEvent> publishedEvents;
+  private static final Logger logger = LoggerFactory.getLogger(LifeCycleEventsTest.class);
 
   @BeforeAll
   static void init() {
     InMemoryEvents eventBroker = new InMemoryEvents();
     for (String type : AbstractLifeCyclePublisher.getLifeCycleTypes()) {
-      eventBroker.register(type, ce -> publishedEvents.add(ce));
+      eventBroker.register(
+          type,
+          ce -> {
+            printCE(ce);
+            publishedEvents.add(ce);
+          });
     }
     appl =
         WorkflowApplication.builder()
@@ -160,6 +168,12 @@ class LifeCycleEventsTest {
         .map(workflow -> Arguments.of(WorkflowDefinitionId.of(workflow).toString(":"), workflow));
   }
 
+  private static Stream<Arguments> tryAttempt() throws IOException {
+    return Stream.of(
+            WorkflowReader.readWorkflowFromClasspath("workflows-samples/try-attempt-timeout.yaml"))
+        .map(workflow -> Arguments.of(WorkflowDefinitionId.of(workflow).toString(":"), workflow));
+  }
+
   private void doTestSuspendResumeNotWait(Workflow workflow)
       throws InterruptedException, ExecutionException, TimeoutException {
     WorkflowDefinition def = appl.workflowDefinition(workflow);
@@ -183,11 +197,8 @@ class LifeCycleEventsTest {
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("waitSetWorkflowSources")
+  @MethodSource("tryAttempt")
   void testCancel(String sourceName, Workflow workflow) throws IOException {
-    doTestCancel(workflow);
-  }
-
-  private void doTestCancel(Workflow workflow) {
     WorkflowDefinition def = appl.workflowDefinition(workflow);
     WorkflowInstance instance = def.instance(Map.of());
     CompletableFuture<WorkflowModel> future = instance.start();
@@ -263,5 +274,11 @@ class LifeCycleEventsTest {
                     timeoutBuilder.duration(durationBuilder -> durationBuilder.milliseconds(200))),
             DSL.set("useExpression", setTaskBuilder -> setTaskBuilder.put("name", "Javierito")))
         .build();
+  }
+
+  private static void printCE(CloudEvent ce) {
+    if (ce.getData() instanceof PojoCloudEventData pojo) {
+      logger.debug("CloudEvent {}, Data {}", ce.getId(), pojo.getValue());
+    }
   }
 }

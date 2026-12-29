@@ -17,10 +17,15 @@ package cloud.openworkflow.sdk.impl;
 
 import cloud.openworkflow.sdk.api.types.TaskBase;
 import cloud.openworkflow.sdk.impl.executors.TransitionInfo;
+import cloud.openworkflow.sdk.impl.utils.CancelCompletable;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedCollection;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class TaskContext implements TaskContextData {
@@ -33,6 +38,9 @@ public class TaskContext implements TaskContextData {
   private final Map<String, Object> contextVariables;
   private final Optional<TaskContext> parentContext;
   private final Map<String, Object> correlatedValues = new ConcurrentHashMap<String, Object>();
+
+  private final SequencedCollection<Runnable> cancelables =
+      Collections.synchronizedList(new ArrayList<Runnable>());
 
   private WorkflowModel input;
   private WorkflowModel output;
@@ -202,6 +210,18 @@ public class TaskContext implements TaskContextData {
   @Override
   public int iteration() {
     return iteration;
+  }
+
+  public void addCancelable(Runnable cancelable) {
+    cancelables.add(cancelable);
+  }
+
+  public void addCancelable(CompletableFuture<?> completableFuture) {
+    cancelables.add(new CancelCompletable(completableFuture));
+  }
+
+  public void cancel() {
+    cancelables.forEach(Runnable::run);
   }
 
   public void iteration(int iteration) {
