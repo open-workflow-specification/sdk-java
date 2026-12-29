@@ -24,10 +24,12 @@ import java.util.Optional;
  *
  * @param authorization credentials for the server, if any. For the {@code Basic} scheme the
  *     parameter is the Base64 encoding of {@code user:password}; for {@code Bearer} it is the token
+ * @param bindings protocol specific information defined in the document
  */
 public record AsyncApiChannelInfo(
     URI serverUri,
     String channel,
     String operation,
     String protocol,
-    Optional<AuthorizationDescriptor> authorization) {}
+    Optional<AuthorizationDescriptor> authorization,
+    AsyncApiBindings bindings) {}

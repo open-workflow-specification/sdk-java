@@ -1,0 +1,43 @@
+asyncapi: 3.0.0
+info:
+  title: Greeting Service
+  version: 1.0.0
+
+servers:
+  broker:
+    host: 127.0.0.1:9092
+    protocol: custom
+
+channels:
+  greetings:
+    address: greetings
+    messages:
+      greeting:
+        $ref: '#/components/messages/greeting'
+      farewell:
+        bindings:
+          custom:
+            priority: 2
+
+operations:
+  greet:
+    action: send
+    channel:
+      $ref: '#/channels/greetings'
+    messages:
+      - $ref: '#/channels/greetings/messages/greeting'
+
+components:
+  schemas:
+    node:
+      type: object
+      properties:
+        child:
+          $ref: '#/components/schemas/node'
+  messages:
+    greeting:
+      payload:
+        $ref: '#/components/schemas/node'
+      bindings:
+        custom:
+          priority: 1

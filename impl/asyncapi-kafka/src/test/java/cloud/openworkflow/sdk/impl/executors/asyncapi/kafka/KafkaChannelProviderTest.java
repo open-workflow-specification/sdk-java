@@ -28,6 +28,7 @@ import cloud.openworkflow.sdk.fluent.spec.configurers.AuthenticationConfigurer;
 import cloud.openworkflow.sdk.fluent.spec.dsl.CallAsyncAPISpec;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiBindings;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProvider;
 import java.io.IOException;
@@ -116,6 +117,57 @@ class KafkaChannelProviderTest {
   }
 
   @Test
+  void bindingsDefineTopicAndGroup() throws Exception {
+    send("1", "2", "3");
+    try (KafkaChannelProvider provider = fromBeginning(Map.of())) {
+      assertThat(payloads(consume(provider, specWithBindings().consumeAmount(2))))
+          .containsExactly(1, 2);
+      run(provider, specWithBindings().operation("send").message(Map.of("sent", true)), Map.of());
+      assertThat(payloads(consume(provider, specWithBindings().consumeAmount(2))))
+          .containsExactly(3, Map.of("sent", true));
+    }
+  }
+
+  private CallAsyncAPISpec specWithBindings() throws IOException {
+    return spec(
+        kafka,
+        """
+        asyncapi: 3.0.0
+        servers:
+          broker:
+            host: %s
+            protocol: kafka
+        channels:
+          messages:
+            address: not-the-topic
+            bindings:
+              kafka:
+                topic: %s
+        operations:
+          send:
+            action: send
+            channel:
+              $ref: '#/channels/messages'
+          receive:
+            action: receive
+            channel:
+              $ref: '#/channels/messages'
+            bindings:
+              $ref: '#/components/operationBindings/consumer'
+        components:
+          schemas:
+            group:
+              type: string
+              enum: [bindings-group]
+          operationBindings:
+            consumer:
+              kafka:
+                groupId:
+                  $ref: '#/components/schemas/group'
+        """);
+  }
+
+  @Test
   void nonJsonPayloadIsDeliveredAsText() throws Exception {
     send("not json");
     try (KafkaChannelProvider provider = fromBeginning(Map.of())) {
@@ -174,7 +226,12 @@ class KafkaChannelProviderTest {
   void otherProtocolsAreRejected() {
     AsyncApiChannelInfo info =
         new AsyncApiChannelInfo(
-            URI.create("mqtt://localhost:1883"), "topic", "send", "mqtt", Optional.empty());
+            URI.create("mqtt://localhost:1883"),
+            "topic",
+            "send",
+            "mqtt",
+            Optional.empty(),
+            AsyncApiBindings.EMPTY);
     try (KafkaChannelProvider provider = new KafkaChannelProvider()) {
       assertThatThrownBy(() -> provider.publish(info, Map.of(), Map.of()))
           .isInstanceOf(IllegalArgumentException.class)
@@ -207,29 +264,34 @@ class KafkaChannelProviderTest {
   }
 
   private CallAsyncAPISpec spec(KafkaContainer container) throws IOException {
+    return spec(
+        container,
+        """
+        asyncapi: 3.0.0
+        servers:
+          broker:
+            host: %s
+            protocol: kafka
+        channels:
+          messages:
+            address: %s
+        operations:
+          send:
+            action: send
+            channel:
+              $ref: '#/channels/messages'
+          receive:
+            action: receive
+            channel:
+              $ref: '#/channels/messages'
+        """);
+  }
+
+  private CallAsyncAPISpec spec(KafkaContainer container, String template) throws IOException {
     Path document =
         Files.writeString(
             tempDir.resolve(UUID.randomUUID() + ".yaml"),
-            """
-            asyncapi: 3.0.0
-            servers:
-              broker:
-                host: %s
-                protocol: kafka
-            channels:
-              messages:
-                address: %s
-            operations:
-              send:
-                action: send
-                channel:
-                  $ref: '#/channels/messages'
-              receive:
-                action: receive
-                channel:
-                  $ref: '#/channels/messages'
-            """
-                .formatted(container.getBootstrapServers().replaceFirst("^.*://", ""), topic));
+            template.formatted(container.getBootstrapServers().replaceFirst("^.*://", ""), topic));
     return asyncapi().document(document.toUri());
   }
 

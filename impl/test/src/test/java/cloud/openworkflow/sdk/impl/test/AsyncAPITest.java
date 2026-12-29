@@ -411,6 +411,27 @@ public class AsyncAPITest {
     AsyncApiChannelInfo info = channelProvider.published().get(0).info();
     assertThat(info.serverUri()).hasToString("mqtt://staging.example.com:1883");
     assertThat(info.channel()).isEqualTo("greetings");
+    assertThat(info.bindings().channel()).containsEntry("mqtt", Map.of("custom", "channel"));
+    assertThat(info.bindings().operation()).containsEntry("mqtt", Map.of("qos", 2));
+    assertThat(info.bindings().server()).containsEntry("mqtt", Map.of("clientId", "guest"));
+    assertThat(info.bindings().messages())
+        .containsOnly(
+            Map.entry("greeting", Map.of("mqtt", Map.of("contentType", "application/json"))),
+            Map.entry("farewell", Map.of()));
+  }
+
+  @Test
+  void testV3MessageBindingsAreLimitedToTheOperation() throws Exception {
+    run(
+        asyncapi()
+            .document("http://127.0.0.1:8889/asyncapi-bindings.yaml")
+            .operation("greet")
+            .message(Map.of("greeting", "hello")),
+        Map.of());
+
+    AsyncApiChannelInfo info = channelProvider.published().get(0).info();
+    assertThat(info.bindings().messages())
+        .containsOnly(Map.entry("greeting", Map.of("custom", Map.of("priority", 1))));
   }
 
   private static WorkflowInstance instance(String name) throws IOException {

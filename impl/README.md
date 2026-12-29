@@ -128,7 +128,11 @@ try (KafkaChannelProvider kafka = new KafkaChannelProvider(Map.of("group.id", "m
 }
 ```
 
-The map accepts any Kafka client property. Without `group.id`, a subscription only receives messages published after it is established. With it, the subscription resumes after the last message processed by the group, with at-least-once delivery.
+The map accepts any Kafka client property. If they are not configured, `group.id` and `client.id` are taken from the [Kafka operation binding](https://github.com/asyncapi/bindings/blob/master/kafka/README.md#operation) of the AsyncAPI document, as long as it allows a single value. The `topic` of the channel binding is also honored, as well as the `key` of the message binding when the operation has a single message.
+
+Providers for other protocols can read the server, channel, operation and message bindings of the document from `AsyncApiChannelInfo.bindings()`.
+
+Without `group.id`, a subscription only receives messages published after it is established. With it, the subscription resumes after the last message processed by the group, with at-least-once delivery.
 
 ### Http dependencies
 

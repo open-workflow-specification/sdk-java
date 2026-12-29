@@ -25,7 +25,8 @@ public record UnifiedAsyncAPI(
     String asyncapi,
     Map<String, Server> servers,
     Map<String, Channel> channels,
-    Map<String, Operation> operations) {
+    Map<String, Operation> operations,
+    Map<String, Object> components) {
 
   @JsonIgnoreProperties(ignoreUnknown = true)
   public record Server(
@@ -33,7 +34,8 @@ public record UnifiedAsyncAPI(
       String host,
       String pathname,
       String protocol,
-      Map<String, ServerVariable> variables) {
+      Map<String, ServerVariable> variables,
+      Map<String, Object> bindings) {
     public String effectiveUrl() {
       if (host != null) {
         return host + (pathname != null ? pathname : "");
@@ -49,10 +51,20 @@ public record UnifiedAsyncAPI(
       String description) {}
 
   @JsonIgnoreProperties(ignoreUnknown = true)
-  public record Channel(String address, Map<String, Object> messages) {}
+  public record Channel(
+      String address,
+      Map<String, Object> messages,
+      Map<String, Object> bindings,
+      Operation publish,
+      Operation subscribe) {}
 
   @JsonIgnoreProperties(ignoreUnknown = true)
-  public record Operation(String action, OperationChannel channel) {}
+  public record Operation(
+      String action,
+      OperationChannel channel,
+      Map<String, Object> bindings,
+      List<Map<String, Object>> messages,
+      Map<String, Object> message) {}
 
   @JsonIgnoreProperties(ignoreUnknown = true)
   public record OperationChannel(@JsonProperty("$ref") String ref) {

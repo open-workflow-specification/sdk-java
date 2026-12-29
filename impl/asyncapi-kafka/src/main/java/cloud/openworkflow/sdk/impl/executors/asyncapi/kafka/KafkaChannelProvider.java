@@ -32,11 +32,13 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
 
 /**
  * {@link AsyncApiChannelProvider} for the {@code kafka} and {@code kafka-secure} protocols. The
- * channel address is used as topic name and payloads are exchanged as JSON.
+ * channel address is used as topic name, unless the Kafka channel binding defines another one, and
+ * payloads are exchanged as JSON.
  *
  * <p>By default a subscription only receives messages published after it is established. Set {@code
  * group.id} to resume from the last message consumed by that group. Offsets are committed once the
- * message has been processed, so delivery is at least once.
+ * message has been processed, so delivery is at least once. If not configured, {@code group.id} and
+ * {@code client.id} are taken from the Kafka operation binding when it allows a single value.
  *
  * <p>The provider keeps connections open and must be closed by whoever creates it, after closing
  * the workflow application.
@@ -66,7 +68,8 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider, AutoClosea
   public CompletableFuture<Void> publish(
       AsyncApiChannelInfo info, Map<String, Object> payload, Map<String, Object> headers) {
     ProducerRecord<byte[], byte[]> message =
-        KafkaMessages.toRecord(info.channel(), payload, headers);
+        KafkaMessages.toRecord(
+            KafkaBindings.topic(info), KafkaBindings.messageKey(info), payload, headers);
     Map<String, Object> config = KafkaClientConfig.producer(info, clientProperties);
     // Sending blocks while the topic metadata is being fetched
     return CompletableFuture.runAsync(
@@ -88,7 +91,9 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider, AutoClosea
       AsyncApiChannelInfo info, AsyncApiMessageHandler messageHandler) {
     KafkaSubscription subscription =
         new KafkaSubscription(
-            KafkaClientConfig.consumer(info, clientProperties), info.channel(), messageHandler);
+            KafkaClientConfig.consumer(info, clientProperties),
+            KafkaBindings.topic(info),
+            messageHandler);
     subscriptions.add(subscription);
     subscription.closed().whenComplete((__, ex) -> subscriptions.remove(subscription));
     executor.execute(subscription);

@@ -33,9 +33,15 @@ class KafkaMessages {
   private KafkaMessages() {}
 
   static ProducerRecord<byte[], byte[]> toRecord(
-      String topic, Map<String, Object> payload, Map<String, Object> headers) {
+      String topic,
+      Optional<String> key,
+      Map<String, Object> payload,
+      Map<String, Object> headers) {
     ProducerRecord<byte[], byte[]> message =
-        new ProducerRecord<>(topic, JsonUtils.mapper().writeValueAsBytes(payload));
+        new ProducerRecord<>(
+            topic,
+            key.map(k -> k.getBytes(StandardCharsets.UTF_8)).orElse(null),
+            JsonUtils.mapper().writeValueAsBytes(payload));
     headers.forEach((name, value) -> message.headers().add(name, headerValue(value)));
     return message;
   }

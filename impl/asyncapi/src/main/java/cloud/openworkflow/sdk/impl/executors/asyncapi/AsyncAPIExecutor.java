@@ -103,18 +103,23 @@ class AsyncAPIExecutor implements CallableTask {
   private CompletableFuture<AsyncApiChannelInfo> resolveChannelInfo(
       UnifiedAsyncAPI asyncApi, WorkflowContext workflowContext, TaskContext taskContext) {
     UnifiedAsyncAPI.Server server = resolveServer(asyncApi);
-    String resolvedChannel = resolveChannel(asyncApi);
+    ResolvedChannel resolvedChannel = resolveChannel(asyncApi);
     String url = substituteVariables(server.effectiveUrl(), server);
     URI serverUri = URI.create(url.contains("://") ? url : server.protocol() + "://" + url);
+
+    AsyncApiBindings bindings =
+        new AsyncApiBindingsReader(asyncApi.components())
+            .read(server, resolvedChannel.channel(), resolvedChannel.operation());
 
     return authorize(serverUri, workflowContext, taskContext)
         .thenApply(authorization ->
             new AsyncApiChannelInfo(
                 serverUri,
-                resolvedChannel,
+                resolvedChannel.address(),
                 operationName != null ? operationName : channelName,
                 server.protocol(),
-                authorization));
+                authorization,
+                bindings));
   }
 
   private CompletableFuture<Optional<AuthorizationDescriptor>> authorize(
@@ -154,23 +159,32 @@ class AsyncAPIExecutor implements CallableTask {
     return asyncApi.servers().values().iterator().next();
   }
 
-  private String resolveChannel(UnifiedAsyncAPI asyncApi) {
-    if (channelName != null) {
-      return channelName;
+  private record ResolvedChannel(
+      String address, UnifiedAsyncAPI.Channel channel, UnifiedAsyncAPI.Operation operation) {}
+
+  private ResolvedChannel resolveChannel(UnifiedAsyncAPI asyncApi) {
+    UnifiedAsyncAPI.Operation operation =
+        operationName != null && asyncApi.isV3() && asyncApi.operations() != null
+            ? asyncApi.operations().get(operationName)
+            : null;
+    String name =
+        channelName == null && operation != null && operation.channel() != null
+            ? operation.channel().channelName()
+            : channelName;
+    if (name == null) {
+      throw new IllegalArgumentException(
+          "Cannot resolve channel: provide 'channel' (v2) or 'operation' (v3)");
     }
-    if (operationName != null && asyncApi.isV3() && asyncApi.operations() != null) {
-      UnifiedAsyncAPI.Operation op = asyncApi.operations().get(operationName);
-      if (op != null && op.channel() != null) {
-        String name = op.channel().channelName();
-        if (asyncApi.channels() != null && asyncApi.channels().containsKey(name)) {
-          UnifiedAsyncAPI.Channel ch = asyncApi.channels().get(name);
-          return ch.address() != null ? ch.address() : name;
-        }
-        return name;
-      }
+    UnifiedAsyncAPI.Channel channel =
+        asyncApi.channels() != null ? asyncApi.channels().get(name) : null;
+    if (channel == null) {
+      return new ResolvedChannel(name, null, operation);
     }
-    throw new IllegalArgumentException(
-        "Cannot resolve channel: provide 'channel' (v2) or 'operation' (v3)");
+    if (operation == null) {
+      operation = publishConfig != null ? channel.publish() : channel.subscribe();
+    }
+    return new ResolvedChannel(
+        channel.address() != null ? channel.address() : name, channel, operation);
   }
 
   private String substituteVariables(String url, UnifiedAsyncAPI.Server docServer) {

@@ -45,6 +45,10 @@ class KafkaClientConfig {
   static Map<String, Object> consumer(
       AsyncApiChannelInfo info, Map<String, Object> clientProperties) {
     Map<String, Object> config = common(info, clientProperties);
+    KafkaBindings.groupId(info)
+        .ifPresent(id -> config.putIfAbsent(ConsumerConfig.GROUP_ID_CONFIG, id));
+    KafkaBindings.clientId(info)
+        .ifPresent(id -> config.putIfAbsent(ConsumerConfig.CLIENT_ID_CONFIG, id));
     config.putIfAbsent(ConsumerConfig.GROUP_ID_CONFIG, "openworkflow-" + UUID.randomUUID());
     config.putIfAbsent(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "latest");
     config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
