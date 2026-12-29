@@ -46,6 +46,7 @@ public class AsyncAPIExecutorBuilder implements CallableTaskBuilder<CallAsyncAPI
 
   static final String DEFAULT_INDEX = "index";
   static final String DEFAULT_ITEM = "item";
+  private static final String DIGEST_SCHEME = "Digest";
 
   @Override
   public boolean accept(Class<? extends TaskBase> clazz) {
@@ -68,6 +69,7 @@ public class AsyncAPIExecutorBuilder implements CallableTaskBuilder<CallAsyncAPI
         args.getAuthentication() != null
             ? application.authProviderFactory().authFromPolicy(definition, args.getAuthentication())
             : Optional.empty();
+    authProvider.ifPresent(AsyncAPIExecutorBuilder::checkSupported);
 
     AsyncAPIExecutor.PublishConfig publishConfig =
         Optional.ofNullable(args.getMessage())
@@ -89,6 +91,14 @@ public class AsyncAPIExecutorBuilder implements CallableTaskBuilder<CallAsyncAPI
             authProvider,
             publishConfig,
             subscribeConfig);
+  }
+
+  // Digest needs an HTTP challenge, which messaging protocols do not provide
+  private static void checkSupported(WorkflowAuthProvider authProvider) {
+    if (DIGEST_SCHEME.equalsIgnoreCase(authProvider.scheme())) {
+      throw new UnsupportedOperationException(
+          "Digest authentication is not supported by AsyncAPI calls");
+    }
   }
 
   private static AsyncAPIExecutor.PublishConfig buildPublishConfig(

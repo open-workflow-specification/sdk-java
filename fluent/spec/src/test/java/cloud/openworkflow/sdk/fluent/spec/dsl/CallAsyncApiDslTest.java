@@ -18,11 +18,14 @@ package cloud.openworkflow.sdk.fluent.spec.dsl;
 import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.asyncapi;
 import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.basic;
 import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.call;
+import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.timeoutSeconds;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cloud.openworkflow.sdk.api.types.AsyncApiArguments;
+import cloud.openworkflow.sdk.api.types.AsyncApiMessageConsumptionPolicyUnion;
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.fluent.spec.WorkflowBuilder;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -206,5 +209,40 @@ public class CallAsyncApiDslTest {
                 .getAsyncApiMessageConsumptionPolicyAmount()
                 .getAmount())
         .isEqualTo(2);
+  }
+
+  @Test
+  void when_call_asyncapi_consume_for_is_kept_regardless_of_order() {
+    var before = consume(asyncapi().consumeFor(timeoutSeconds(5)).consumeUntil("${ length >= 2 }"));
+    var after = consume(asyncapi().consumeUntil("${ length >= 2 }").consumeFor(timeoutSeconds(5)));
+
+    for (var policy : List.of(before, after)) {
+      assertThat(policy.getAsyncApiMessageConsumptionPolicyUntil().getUntil())
+          .isEqualTo("${ length >= 2 }");
+      assertThat(policy.get().getFor().getDurationInline().getSeconds()).isEqualTo(5);
+    }
+  }
+
+  @Test
+  void when_call_asyncapi_consume_for_expression() {
+    var policy = consume(asyncapi().consumeAmount(3).consumeFor("${ .maxWait }"));
+
+    assertThat(policy.getAsyncApiMessageConsumptionPolicyAmount().getAmount()).isEqualTo(3);
+    assertThat(policy.get().getFor().getDurationExpression()).isEqualTo("${ .maxWait }");
+  }
+
+  private static AsyncApiMessageConsumptionPolicyUnion consume(CallAsyncAPISpec spec) {
+    Workflow wf =
+        WorkflowBuilder.workflow("f", "ns", "1")
+            .tasks(call(spec.document("https://example.com/asyncapi.yaml").operation("receive")))
+            .build();
+    return wf.getDo()
+        .get(0)
+        .getTask()
+        .getCallTask()
+        .getCallAsyncAPI()
+        .getWith()
+        .getSubscription()
+        .getConsume();
   }
 }

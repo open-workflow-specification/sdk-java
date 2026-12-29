@@ -16,11 +16,19 @@
 package cloud.openworkflow.sdk.impl.test;
 
 import static cloud.openworkflow.sdk.api.WorkflowReader.readWorkflowFromClasspath;
+import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.asyncapi;
+import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.basic;
+import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.bearer;
+import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.call;
+import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.timeoutMillis;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import cloud.openworkflow.sdk.api.types.Workflow;
+import cloud.openworkflow.sdk.fluent.spec.WorkflowBuilder;
+import cloud.openworkflow.sdk.fluent.spec.dsl.CallAsyncAPISpec;
+import cloud.openworkflow.sdk.impl.AuthorizationDescriptor;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowException;
 import cloud.openworkflow.sdk.impl.WorkflowInstance;
@@ -33,11 +41,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -319,6 +329,82 @@ public class AsyncAPITest {
   }
 
   @Test
+  void testPublishWithBasicAuthentication() throws Exception {
+    run(publish().authentication(basic("alice", "s3cret")), Map.of());
+
+    assertThat(publishedAuthorization())
+        .contains(
+            new AuthorizationDescriptor(
+                "Basic", Base64.getEncoder().encodeToString("alice:s3cret".getBytes())));
+  }
+
+  @Test
+  void testPublishWithBearerAuthenticationFromExpression() throws Exception {
+    run(publish().authentication(bearer("${ .token }")), Map.of("token", "my-token"));
+
+    assertThat(publishedAuthorization())
+        .contains(new AuthorizationDescriptor("Bearer", "my-token"));
+  }
+
+  @Test
+  void testPublishWithoutAuthentication() throws Exception {
+    run(publish(), Map.of());
+
+    assertThat(publishedAuthorization()).isEmpty();
+  }
+
+  @Test
+  void testDigestAuthenticationIsRejected() {
+    Workflow workflow =
+        workflow(publish().authentication(a -> a.digest(d -> d.username("a").password("b"))));
+
+    assertThatThrownBy(() -> app.workflowDefinition(workflow))
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessageContaining("Digest");
+  }
+
+  @Test
+  void testSubscribeWithAuthenticationAndConsumeForFromDsl() throws Exception {
+    channelProvider.preloadMessages("chat/inbox", List.of(message("Only one")));
+
+    WorkflowModel result =
+        run(
+            spec()
+                .operation("chatInbox")
+                .consumeAmount(5)
+                .consumeFor(timeoutMillis(300))
+                .authentication(bearer("my-token")),
+            Map.of());
+
+    assertThat(result.asCollection()).hasSize(1);
+    assertThat(channelProvider.lastSubscribed().authorization())
+        .contains(new AuthorizationDescriptor("Bearer", "my-token"));
+  }
+
+  private static CallAsyncAPISpec spec() {
+    return asyncapi().document("http://127.0.0.1:8889/asyncapi.yaml").server("greetingsServer");
+  }
+
+  private static CallAsyncAPISpec publish() {
+    return spec().operation("greet").message(Map.of("greeting", "hello"));
+  }
+
+  private static Workflow workflow(CallAsyncAPISpec spec) {
+    return WorkflowBuilder.workflow("asyncapi-" + UUID.randomUUID(), "test", "0.1.0")
+        .tasks(call(spec))
+        .build();
+  }
+
+  private static WorkflowModel run(CallAsyncAPISpec spec, Map<String, Object> input)
+      throws Exception {
+    return app.workflowDefinition(workflow(spec)).instance(input).start().get(10, TimeUnit.SECONDS);
+  }
+
+  private static Optional<AuthorizationDescriptor> publishedAuthorization() {
+    return channelProvider.published().get(0).info().authorization();
+  }
+
+  @Test
   void testPublishV2WithServerVariables() throws Exception {
     start("asyncapi-publish-v2").get(10, TimeUnit.SECONDS);
 
@@ -345,6 +431,7 @@ public class AsyncAPITest {
     private final List<PublishRecord> publishedMessages = new CopyOnWriteArrayList<>();
     private final Map<String, List<AsyncApiInboundMessage>> preloaded = new ConcurrentHashMap<>();
     private volatile CompletableFuture<Void> lastSubscription;
+    private volatile AsyncApiChannelInfo lastSubscribed;
 
     @Override
     public CompletableFuture<Void> publish(
@@ -361,6 +448,7 @@ public class AsyncAPITest {
       if (messages != null) {
         messages.forEach(messageConsumer);
       }
+      lastSubscribed = info;
       lastSubscription = closed;
       return new AsyncApiSubscriptionHandle() {
         @Override
@@ -387,6 +475,10 @@ public class AsyncAPITest {
       publishedMessages.clear();
       preloaded.clear();
       lastSubscription = null;
+    }
+
+    AsyncApiChannelInfo lastSubscribed() {
+      return lastSubscribed;
     }
 
     CompletableFuture<Void> lastSubscription() {

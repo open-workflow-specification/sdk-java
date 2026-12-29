@@ -19,6 +19,7 @@ import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import cloud.openworkflow.sdk.api.types.AsyncApiMessageConsumptionPolicyUnion;
 import cloud.openworkflow.sdk.api.types.AsyncApiServer;
 import cloud.openworkflow.sdk.api.types.ExternalResource;
+import cloud.openworkflow.sdk.impl.AuthorizationDescriptor;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
@@ -106,18 +107,27 @@ class AsyncAPIExecutor implements CallableTask {
     String url = substituteVariables(server.effectiveUrl(), server);
     URI serverUri = URI.create(url.contains("://") ? url : server.protocol() + "://" + url);
 
-    return authProvider
-        .map(auth ->
-            auth.content(workflowContext, taskContext, serverUri, NO_HTTP_METHOD)
-                .thenApply(Optional::ofNullable))
-        .orElseGet(() -> CompletableFuture.completedFuture(Optional.empty()))
-        .thenApply(authToken ->
+    return authorize(serverUri, workflowContext, taskContext)
+        .thenApply(authorization ->
             new AsyncApiChannelInfo(
                 serverUri,
                 resolvedChannel,
                 operationName != null ? operationName : channelName,
                 server.protocol(),
-                authToken));
+                authorization));
+  }
+
+  private CompletableFuture<Optional<AuthorizationDescriptor>> authorize(
+      URI serverUri, WorkflowContext workflowContext, TaskContext taskContext) {
+    if (authProvider.isEmpty()) {
+      return CompletableFuture.completedFuture(Optional.empty());
+    }
+    WorkflowAuthProvider auth = authProvider.get();
+    return auth.content(workflowContext, taskContext, serverUri, NO_HTTP_METHOD)
+        .thenApply(parameter -> {
+          taskContext.authorization(auth.scheme(), parameter);
+          return Optional.of(taskContext.authorization());
+        });
   }
 
   private UnifiedAsyncAPI.Server resolveServer(UnifiedAsyncAPI asyncApi) {

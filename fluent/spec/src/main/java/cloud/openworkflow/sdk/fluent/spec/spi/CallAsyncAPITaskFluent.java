@@ -36,6 +36,7 @@ import cloud.openworkflow.sdk.fluent.spec.ReferenceableAuthenticationPolicyBuild
 import cloud.openworkflow.sdk.fluent.spec.SubscriptionIteratorBuilder;
 import cloud.openworkflow.sdk.fluent.spec.TaskBaseBuilder;
 import cloud.openworkflow.sdk.fluent.spec.TaskItemListBuilder;
+import cloud.openworkflow.sdk.fluent.spec.TimeoutBuilder;
 import cloud.openworkflow.sdk.fluent.spec.configurers.AuthenticationConfigurer;
 import java.net.URI;
 import java.util.Map;
@@ -191,30 +192,58 @@ public interface CallAsyncAPITaskFluent<SELF extends TaskBaseBuilder<SELF>> {
   }
 
   default SELF consumeAmount(int amount) {
-    ensureSubscription()
-        .setConsume(
-            new AsyncApiMessageConsumptionPolicyUnion()
-                .withAsyncApiMessageConsumptionPolicyAmount(
-                    new AsyncApiMessageConsumptionPolicyAmount(amount)));
+    replaceConsume(
+        new AsyncApiMessageConsumptionPolicyUnion()
+            .withAsyncApiMessageConsumptionPolicyAmount(
+                new AsyncApiMessageConsumptionPolicyAmount(amount)));
     return self();
   }
 
   default SELF consumeWhile(String expression) {
-    ensureSubscription()
-        .setConsume(
-            new AsyncApiMessageConsumptionPolicyUnion()
-                .withAsyncApiMessageConsumptionPolicyWhile(
-                    new AsyncApiMessageConsumptionPolicyWhile().withWhile(expression)));
+    replaceConsume(
+        new AsyncApiMessageConsumptionPolicyUnion()
+            .withAsyncApiMessageConsumptionPolicyWhile(
+                new AsyncApiMessageConsumptionPolicyWhile().withWhile(expression)));
     return self();
   }
 
   default SELF consumeUntil(String expression) {
-    ensureSubscription()
-        .setConsume(
-            new AsyncApiMessageConsumptionPolicyUnion()
-                .withAsyncApiMessageConsumptionPolicyUntil(
-                    new AsyncApiMessageConsumptionPolicyUntil().withUntil(expression)));
+    replaceConsume(
+        new AsyncApiMessageConsumptionPolicyUnion()
+            .withAsyncApiMessageConsumptionPolicyUntil(
+                new AsyncApiMessageConsumptionPolicyUntil().withUntil(expression)));
     return self();
+  }
+
+  /**
+   * Limits how long messages are consumed. When the time is over, the task completes with the
+   * messages received so far. It complements the consumption policy, which defaults to an amount of
+   * one message.
+   *
+   * @param duration timeout builder consumer
+   * @return this builder
+   */
+  default SELF consumeFor(Consumer<TimeoutBuilder> duration) {
+    TimeoutBuilder builder = new TimeoutBuilder();
+    duration.accept(builder);
+    ensureSubscription().getConsume().get().setFor(builder.build().getAfter());
+    return self();
+  }
+
+  /**
+   * Same as {@link #consumeFor(Consumer)}, using an ISO 8601 duration or a runtime expression.
+   *
+   * @param durationExpression duration expression
+   * @return this builder
+   */
+  default SELF consumeFor(String durationExpression) {
+    return consumeFor(t -> t.duration(durationExpression));
+  }
+
+  private void replaceConsume(AsyncApiMessageConsumptionPolicyUnion consume) {
+    AsyncApiSubscription subscription = ensureSubscription();
+    consume.get().setFor(subscription.getConsume().get().getFor());
+    subscription.setConsume(consume);
   }
 
   default SELF filter(String filterExpression) {

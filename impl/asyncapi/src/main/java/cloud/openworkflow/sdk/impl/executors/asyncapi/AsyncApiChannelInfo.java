@@ -15,8 +15,19 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
+import cloud.openworkflow.sdk.impl.AuthorizationDescriptor;
 import java.net.URI;
 import java.util.Optional;
 
+/**
+ * Resolved information needed to reach a channel.
+ *
+ * @param authorization credentials for the server, if any. For the {@code Basic} scheme the
+ *     parameter is the Base64 encoding of {@code user:password}; for {@code Bearer} it is the token
+ */
 public record AsyncApiChannelInfo(
-    URI serverUri, String channel, String operation, String protocol, Optional<String> authToken) {}
+    URI serverUri,
+    String channel,
+    String operation,
+    String protocol,
+    Optional<AuthorizationDescriptor> authorization) {}

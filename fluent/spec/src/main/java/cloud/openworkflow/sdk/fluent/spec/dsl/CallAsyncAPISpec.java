@@ -19,6 +19,7 @@ import cloud.openworkflow.sdk.api.types.AsyncApiArguments;
 import cloud.openworkflow.sdk.fluent.spec.CallAsyncAPITaskBuilder;
 import cloud.openworkflow.sdk.fluent.spec.SubscriptionIteratorBuilder;
 import cloud.openworkflow.sdk.fluent.spec.TaskItemListBuilder;
+import cloud.openworkflow.sdk.fluent.spec.TimeoutBuilder;
 import cloud.openworkflow.sdk.fluent.spec.configurers.AuthenticationConfigurer;
 import cloud.openworkflow.sdk.fluent.spec.configurers.CallAsyncAPIConfigurer;
 import cloud.openworkflow.sdk.fluent.spec.spi.CallAsyncAPITaskFluent;
@@ -109,6 +110,16 @@ public final class CallAsyncAPISpec implements CallAsyncAPIConfigurer {
 
   public CallAsyncAPISpec consumeUntil(String expression) {
     steps.add(b -> b.consumeUntil(expression));
+    return this;
+  }
+
+  public CallAsyncAPISpec consumeFor(Consumer<TimeoutBuilder> duration) {
+    steps.add(b -> b.consumeFor(duration));
+    return this;
+  }
+
+  public CallAsyncAPISpec consumeFor(String durationExpression) {
+    steps.add(b -> b.consumeFor(durationExpression));
     return this;
   }
 
