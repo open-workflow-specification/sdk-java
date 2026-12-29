@@ -36,6 +36,7 @@ import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProvider;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiInboundMessage;
+import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiMessageHandler;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiSubscriptionHandle;
 import java.io.IOException;
 import java.io.InputStream;
@@ -53,7 +54,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -442,11 +442,11 @@ public class AsyncAPITest {
 
     @Override
     public AsyncApiSubscriptionHandle subscribe(
-        AsyncApiChannelInfo info, Consumer<AsyncApiInboundMessage> messageConsumer) {
+        AsyncApiChannelInfo info, AsyncApiMessageHandler messageHandler) {
       CompletableFuture<Void> closed = new CompletableFuture<>();
       List<AsyncApiInboundMessage> messages = preloaded.remove(info.channel());
       if (messages != null) {
-        messages.forEach(messageConsumer);
+        messages.forEach(messageHandler::handle);
       }
       lastSubscribed = info;
       lastSubscription = closed;

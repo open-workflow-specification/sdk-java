@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 
 public record AsyncApiInboundMessage(
-    Map<String, Object> payload, Map<String, Object> headers, Optional<String> correlationId) {
+    Object payload, Map<String, Object> headers, Optional<String> correlationId) {
 
   public AsyncApiInboundMessage {
     payload = payload != null ? payload : Collections.emptyMap();

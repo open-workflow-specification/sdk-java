@@ -47,6 +47,7 @@ This reference implementation can run workflows consisting of:
   * **OpenAPI**
   * **Function**
   * **gRPC**
+  * **AsyncAPI** (publish and subscribe)
 * `Run`
   * **Container**
   * **Script**
@@ -103,12 +104,31 @@ Additionally, The OpenWokflow specification defines a set of [call task](https:/
   * **openworkflow-impl-script-js** Javascript support
   * **openworkflow-impl-container** Docker container support
   * **openworkflow-impl-a2a** A2A protocol support.   
+  * **openworkflow-impl-asyncapi** AsyncAPI support. It requires a channel provider for the protocol used by the server (see section below)
+  * **openworkflow-impl-asyncapi-kafka** Kafka channel provider for AsyncAPI
 
 There are also companion modules/docs for:
 
 * **Fluent DSL** (programmatic builder)
 * **Mermaid** (diagramming workflows)
 
+
+### AsyncAPI channel providers
+
+AsyncAPI calls delegate the communication with the broker to an `AsyncApiChannelProvider`. The Kafka one supports the `kafka` and `kafka-secure` protocols, with basic (SASL/PLAIN) and bearer or OAuth2 (SASL/OAUTHBEARER) authentication. It is registered in the application and must be closed by the caller:
+
+```java
+try (KafkaChannelProvider kafka = new KafkaChannelProvider(Map.of("group.id", "my-group"));
+    WorkflowApplication app =
+        WorkflowApplication.builder()
+            .withAdditionalObject(
+                AsyncApiChannelProvider.ASYNC_API_CHANNEL_PROVIDER, (w, t) -> kafka)
+            .build()) {
+  // run workflows
+}
+```
+
+The map accepts any Kafka client property. Without `group.id`, a subscription only receives messages published after it is established. With it, the subscription resumes after the last message processed by the group, with at-least-once delivery.
 
 ### Http dependencies
 

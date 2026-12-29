@@ -42,7 +42,7 @@ class AsyncApiMessageCollector {
   private final CompletableFuture<WorkflowModel> result = new CompletableFuture<>();
   private final Object collectedLock = new Object();
   private boolean finished;
-  private CompletableFuture<Void> lastMessage = CompletableFuture.completedFuture(null);
+  private CompletableFuture<Boolean> lastMessage = CompletableFuture.completedFuture(true);
 
   AsyncApiMessageCollector(
       AsyncAPIExecutor.SubscribeConfig config,
@@ -77,13 +77,15 @@ class AsyncApiMessageCollector {
     return result;
   }
 
-  private synchronized void onMessage(AsyncApiInboundMessage message) {
-    lastMessage = lastMessage.thenCompose(__ -> process(message));
-    lastMessage.whenComplete((__, ex) -> {
+  private synchronized CompletableFuture<Boolean> onMessage(AsyncApiInboundMessage message) {
+    CompletableFuture<Boolean> accepted = lastMessage.thenCompose(__ -> process(message));
+    lastMessage = accepted;
+    accepted.whenComplete((__, ex) -> {
       if (ex != null) {
         fail(ex);
       }
     });
+    return accepted.copy();
   }
 
   private synchronized void finishAfterPendingMessages() {
@@ -98,18 +100,18 @@ class AsyncApiMessageCollector {
     result.whenComplete((__, ex) -> timer.cancel(false));
   }
 
-  private CompletableFuture<Void> process(AsyncApiInboundMessage message) {
+  private CompletableFuture<Boolean> process(AsyncApiInboundMessage message) {
     if (isFinished()) {
-      return CompletableFuture.completedFuture(null);
+      return CompletableFuture.completedFuture(false);
     }
     WorkflowModel model = toWorkflowModel(message);
     if (!config
         .filterPredicate()
         .map(f -> f.test(workflowContext, taskContext, model))
         .orElse(true)) {
-      return CompletableFuture.completedFuture(null);
+      return CompletableFuture.completedFuture(true);
     }
-    return iterate(model).thenAccept(this::add);
+    return iterate(model).thenApply(this::add);
   }
 
   private CompletableFuture<WorkflowModel> iterate(WorkflowModel message) {
@@ -122,15 +124,16 @@ class AsyncApiMessageCollector {
         config.foreachExecutor(), workflowContext, Optional.of(taskContext), message);
   }
 
-  private void add(WorkflowModel message) {
+  private boolean add(WorkflowModel message) {
     synchronized (collectedLock) {
       if (isFinished()) {
-        return;
+        return false;
       }
       collected.add(config.itemProcessor().process(workflowContext, taskContext, message));
       if (isPolicySatisfied()) {
         finish();
       }
+      return true;
     }
   }
 

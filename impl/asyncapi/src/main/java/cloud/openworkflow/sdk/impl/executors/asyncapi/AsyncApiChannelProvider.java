@@ -17,7 +17,6 @@ package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
 
 public interface AsyncApiChannelProvider {
   String ASYNC_API_CHANNEL_PROVIDER = "asyncApiChannelProvider";
@@ -26,5 +25,5 @@ public interface AsyncApiChannelProvider {
       AsyncApiChannelInfo info, Map<String, Object> payload, Map<String, Object> headers);
 
   AsyncApiSubscriptionHandle subscribe(
-      AsyncApiChannelInfo info, Consumer<AsyncApiInboundMessage> messageConsumer);
+      AsyncApiChannelInfo info, AsyncApiMessageHandler messageHandler);
 }
