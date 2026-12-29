@@ -24,19 +24,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
+import cloud.openworkflow.sdk.api.types.OAuth2AuthenticationData.OAuth2AuthenticationDataGrant;
 import cloud.openworkflow.sdk.fluent.spec.WorkflowBuilder;
 import cloud.openworkflow.sdk.fluent.spec.configurers.AuthenticationConfigurer;
 import cloud.openworkflow.sdk.fluent.spec.dsl.CallAsyncAPISpec;
+import cloud.openworkflow.sdk.fluent.spec.dsl.DSL;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiBindings;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProvider;
+import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -54,6 +62,7 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
+import org.apache.kafka.common.errors.SslAuthenticationException;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,16 +70,37 @@ import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.utility.MountableFile;
 
 @Testcontainers(disabledWithoutDocker = true)
 class KafkaChannelProviderTest {
 
   private static final String IMAGE = "apache/kafka:3.9.1";
+  private static final String TEMPLATE =
+      """
+      asyncapi: 3.0.0
+      servers:
+        broker:
+          host: %s
+          protocol: kafka
+      channels:
+        messages:
+          address: %s
+      operations:
+        send:
+          action: send
+          channel:
+            $ref: '#/channels/messages'
+        receive:
+          action: receive
+          channel:
+            $ref: '#/channels/messages'
+      """;
   private static final String PASSWORD = "pa\"ss\\word";
 
   @Container private static final KafkaContainer kafka = new KafkaContainer(IMAGE);
   public static final AsyncApiBindings ASYNC_API_BINDINGS =
-          new AsyncApiBindings(Map.of(), Map.of(), Map.of(), Map.of());
+      new AsyncApiBindings(Map.of(), Map.of(), Map.of(), Map.of());
 
   // Backslashes are escaped twice: for the broker properties file and for the JAAS configuration
   @Container
@@ -88,6 +118,32 @@ class KafkaChannelProviderTest {
               "KAFKA_LISTENER_NAME_PLAINTEXT_OAUTHBEARER_SASL_JAAS_CONFIG",
               "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required"
                   + " unsecuredLoginStringClaim_sub=\"broker\";");
+
+  private static final TestCertificate certificate = TestCertificate.generate();
+
+  @Container private static final KafkaContainer tlsKafka = withTls("SSL");
+
+  @Container
+  private static final KafkaContainer tlsSecuredKafka =
+      withTls("SASL_SSL")
+          .withEnv("KAFKA_LISTENER_NAME_PLAINTEXT_SASL_ENABLED_MECHANISMS", "PLAIN")
+          .withEnv(
+              "KAFKA_LISTENER_NAME_PLAINTEXT_PLAIN_SASL_JAAS_CONFIG",
+              "org.apache.kafka.common.security.plain.PlainLoginModule required"
+                  + " user_alice=\"secret\";");
+
+  private static KafkaContainer withTls(String securityProtocol) {
+    String keyStore = "/etc/kafka/secrets/keystore.p12";
+    return new KafkaContainer(IMAGE)
+        .withCopyFileToContainer(MountableFile.forHostPath(certificate.keyStore(), 0644), keyStore)
+        .withEnv(
+            "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP",
+            "BROKER:PLAINTEXT,PLAINTEXT:" + securityProtocol + ",CONTROLLER:PLAINTEXT")
+        .withEnv("KAFKA_SSL_KEYSTORE_LOCATION", keyStore)
+        .withEnv("KAFKA_SSL_KEYSTORE_TYPE", TestCertificate.TYPE)
+        .withEnv("KAFKA_SSL_KEYSTORE_PASSWORD", TestCertificate.PASSWORD)
+        .withEnv("KAFKA_SSL_KEY_PASSWORD", TestCertificate.PASSWORD);
+  }
 
   @TempDir private Path tempDir;
   private String topic;
@@ -204,13 +260,131 @@ class KafkaChannelProviderTest {
 
   @Test
   void bearerAuthentication() throws Exception {
-    long now = System.currentTimeMillis() / 1000;
-    assertAuthenticated(
-        bearer(
-            encode("{\"alg\":\"none\"}")
-                + "."
-                + encode("{\"sub\":\"alice\",\"iat\":%d,\"exp\":%d}".formatted(now, now + 3600))
-                + "."));
+    assertAuthenticated(bearer(token(Duration.ofHours(1))));
+  }
+
+  @Test
+  void oauth2Authentication() throws Exception {
+    List<String> requests = new CopyOnWriteArrayList<>();
+    HttpServer server = tokenServer(token(Duration.ofHours(1)), requests);
+    try {
+      assertAuthenticated(oauth2(server));
+    } finally {
+      server.stop(0);
+    }
+    assertThat(requests)
+        .hasSize(2)
+        .allSatisfy(
+            body -> assertThat(body).contains("client_credentials", "my-client", "my-secret"));
+  }
+
+  @Test
+  void oauth2TokenRejectedByTheBrokerFailsTheTask() throws Exception {
+    HttpServer server = tokenServer(token(Duration.ofHours(-1)), new CopyOnWriteArrayList<>());
+    try (KafkaChannelProvider provider = fromBeginning(Map.of())) {
+      assertThatThrownBy(() ->
+              run(
+                  provider,
+                  spec(securedKafka)
+                      .operation("send")
+                      .message(Map.of("a", 1))
+                      .authentication(oauth2(server)),
+                  Map.of()))
+          .hasRootCauseInstanceOf(SaslAuthenticationException.class);
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void tls() throws Exception {
+    try (KafkaChannelProvider provider = fromBeginning(trustStore())) {
+      run(provider, secureSpec(tlsKafka).operation("send").message(Map.of("a", 1)), Map.of());
+      assertThat(payloads(consume(provider, secureSpec(tlsKafka).consumeAmount(1))))
+          .containsExactly(Map.of("a", 1));
+    }
+  }
+
+  @Test
+  void tlsWithAuthentication() throws Exception {
+    AuthenticationConfigurer alice = basic("alice", "secret");
+    try (KafkaChannelProvider provider = fromBeginning(trustStore())) {
+      run(
+          provider,
+          secureSpec(tlsSecuredKafka)
+              .operation("send")
+              .message(Map.of("a", 1))
+              .authentication(alice),
+          Map.of());
+      assertThat(
+              payloads(
+                  consume(
+                      provider,
+                      secureSpec(tlsSecuredKafka).consumeAmount(1).authentication(alice))))
+          .containsExactly(Map.of("a", 1));
+    }
+  }
+
+  @Test
+  void untrustedCertificateFailsTheTask() {
+    try (KafkaChannelProvider provider = fromBeginning(Map.of())) {
+      assertThatThrownBy(() ->
+              run(
+                  provider,
+                  secureSpec(tlsKafka).operation("send").message(Map.of("a", 1)),
+                  Map.of()))
+          .hasStackTraceContaining(SslAuthenticationException.class.getName());
+      assertThatThrownBy(() -> consume(provider, secureSpec(tlsKafka).consumeAmount(1)))
+          .hasStackTraceContaining(SslAuthenticationException.class.getName());
+    }
+  }
+
+  private static Map<String, Object> trustStore() {
+    return Map.of(
+        "ssl.truststore.location", certificate.trustStore().toString(),
+        "ssl.truststore.type", TestCertificate.TYPE,
+        "ssl.truststore.password", TestCertificate.PASSWORD);
+  }
+
+  private static AuthenticationConfigurer oauth2(HttpServer server) {
+    return DSL.oauth2(
+        "http://localhost:" + server.getAddress().getPort(),
+        OAuth2AuthenticationDataGrant.CLIENT_CREDENTIALS,
+        "my-client",
+        "my-secret",
+        e -> e.token("/token"));
+  }
+
+  private static HttpServer tokenServer(String token, List<String> requests) throws IOException {
+    HttpServer server =
+        HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext(
+        "/token",
+        exchange -> {
+          requests.add(
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+          byte[] body =
+              "{\"access_token\":\"%s\",\"token_type\":\"Bearer\"}"
+                  .formatted(token)
+                  .getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "application/json");
+          exchange.sendResponseHeaders(200, body.length);
+          try (OutputStream out = exchange.getResponseBody()) {
+            out.write(body);
+          }
+        });
+    server.start();
+    return server;
+  }
+
+  private static String token(Duration lifetime) {
+    long expiration = Instant.now().plus(lifetime).getEpochSecond();
+    return encode("{\"alg\":\"none\"}")
+        + "."
+        + encode(
+            "{\"sub\":\"alice\",\"iat\":%d,\"exp\":%d}"
+                .formatted(expiration - Duration.ofHours(2).toSeconds(), expiration))
+        + ".";
   }
 
   @Test
@@ -318,28 +492,12 @@ class KafkaChannelProviderTest {
     return new KafkaChannelProvider(config);
   }
 
+  private CallAsyncAPISpec secureSpec(KafkaContainer container) throws IOException {
+    return spec(container, TEMPLATE.replace("protocol: kafka", "protocol: kafka-secure"));
+  }
+
   private CallAsyncAPISpec spec(KafkaContainer container) throws IOException {
-    return spec(
-        container,
-        """
-        asyncapi: 3.0.0
-        servers:
-          broker:
-            host: %s
-            protocol: kafka
-        channels:
-          messages:
-            address: %s
-        operations:
-          send:
-            action: send
-            channel:
-              $ref: '#/channels/messages'
-          receive:
-            action: receive
-            channel:
-              $ref: '#/channels/messages'
-        """);
+    return spec(container, TEMPLATE);
   }
 
   private CallAsyncAPISpec spec(KafkaContainer container, String template) throws IOException {
