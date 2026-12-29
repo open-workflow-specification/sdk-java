@@ -127,7 +127,7 @@ class AsyncApiMessageCollector {
       if (isFinished()) {
         return;
       }
-      collected.add(message);
+      collected.add(config.itemProcessor().process(workflowContext, taskContext, message));
       if (isPolicySatisfied()) {
         finish();
       }

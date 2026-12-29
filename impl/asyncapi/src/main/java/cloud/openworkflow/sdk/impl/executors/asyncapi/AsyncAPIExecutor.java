@@ -48,7 +48,8 @@ class AsyncAPIExecutor implements CallableTask {
       Optional<WorkflowPredicate> untilPredicate,
       TaskExecutor<?> foreachExecutor,
       String foreachItem,
-      String foreachAt) {}
+      String foreachAt,
+      ForeachItemProcessor itemProcessor) {}
 
   private static final String NO_HTTP_METHOD = "";
 

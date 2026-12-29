@@ -150,6 +150,7 @@ public class AsyncAPIExecutorBuilder implements CallableTaskBuilder<CallAsyncAPI
         untilPredicate,
         foreachExecutor,
         foreachItem,
-        foreachAt);
+        foreachAt,
+        ForeachItemProcessor.from(definition, foreach));
   }
 }

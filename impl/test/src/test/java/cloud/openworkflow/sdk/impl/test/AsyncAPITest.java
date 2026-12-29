@@ -276,6 +276,27 @@ public class AsyncAPITest {
   }
 
   @Test
+  void testForeachOutputAndExport() throws Exception {
+    channelProvider.preloadMessages("chat/inbox", List.of(message("One"), message("Two")));
+
+    WorkflowModel result = start("asyncapi-subscribe-foreach-output").get(10, TimeUnit.SECONDS);
+
+    assertThat(result.asMap().orElseThrow())
+        .containsEntry("items", List.of(Map.of("text", "One"), Map.of("text", "Two")))
+        .containsEntry("seen", List.of("One", "Two"));
+  }
+
+  @Test
+  void testForeachOutputSchemaViolationFails() throws Exception {
+    channelProvider.preloadMessages("chat/inbox", List.of(message("One"), message("Two")));
+
+    CompletableFuture<WorkflowModel> future = start("asyncapi-subscribe-foreach-schema");
+
+    assertThatThrownBy(() -> future.get(10, TimeUnit.SECONDS))
+        .hasRootCauseInstanceOf(WorkflowException.class);
+  }
+
+  @Test
   void testSubscribeFailsWhenConnectionIsLost() throws Exception {
     CompletableFuture<WorkflowModel> future = start("asyncapi-subscribe-amount");
     await().until(() -> channelProvider.lastSubscription() != null);
