@@ -28,6 +28,7 @@ import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
 import cloud.openworkflow.sdk.impl.WorkflowDefinitionId;
 import cloud.openworkflow.sdk.impl.WorkflowError;
+import cloud.openworkflow.sdk.impl.WorkflowException;
 import cloud.openworkflow.sdk.impl.WorkflowInstance;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowStatus;
@@ -79,12 +80,7 @@ class LifeCycleEventsTest {
   static void init() {
     InMemoryEvents eventBroker = new InMemoryEvents();
     for (String type : AbstractLifeCyclePublisher.getLifeCycleTypes()) {
-      eventBroker.register(
-          type,
-          ce -> {
-            printCE(ce);
-            publishedEvents.add(ce);
-          });
+      eventBroker.register(type, ce -> publishedEvents.add(printCE(ce)));
     }
     appl =
         WorkflowApplication.builder()
@@ -135,6 +131,22 @@ class LifeCycleEventsTest {
         .isBeforeOrEqualTo(workflowCompletedEvent.completedAt());
     assertThat(taskStartedEvent.startedAt()).isAfterOrEqualTo(workflowStartedEvent.startedAt());
     assertThat(taskStartedEvent.startedAt()).isBefore(taskCompletedEvent.completedAt());
+  }
+
+  @Test
+  void testTimeoutDoesNotCancel() throws IOException {
+    WorkflowDefinition def =
+        appl.workflowDefinition(
+            WorkflowReader.readWorkflowFromClasspath("workflows-samples/try-attempt-timeout.yaml"));
+    WorkflowInstance instance = def.instance(Map.of());
+    CompletableFuture<WorkflowModel> future = instance.start();
+
+    assertThat(catchThrowableOfType(Exception.class, () -> future.join().asMap()))
+        .isNotNull()
+        .hasCauseInstanceOf(WorkflowException.class);
+    assertThat(instance.status()).isEqualTo(WorkflowStatus.FAULTED);
+    assertPojoInCE(
+        "org.open-workflow-specification.workflow.faulted.v1", WorkflowFailedCEData.class);
   }
 
   @Test
@@ -214,10 +226,6 @@ class LifeCycleEventsTest {
   @ParameterizedTest(name = "{0}")
   @MethodSource("waitSetWorkflowSources")
   void testSuspendTimeout(String sourceName, Workflow workflow) {
-    doTestSuspendTimeout(workflow);
-  }
-
-  private static void doTestSuspendTimeout(Workflow workflow) {
     WorkflowDefinition def = appl.workflowDefinition(workflow);
     WorkflowInstance instance = def.instance(Map.of());
     CompletableFuture<WorkflowModel> future = instance.start();
@@ -252,7 +260,7 @@ class LifeCycleEventsTest {
   private <T> T assertPojoInCE(String type, Class<T> clazz) {
     CloudEvent ce =
         await()
-            .atMost(Duration.ofSeconds(2))
+            .atMost(Duration.ofSeconds(1))
             .pollInterval(Duration.ofMillis(10))
             .until(
                 () -> publishedEvents.stream().filter(ev -> ev.getType().equals(type)).findAny(),
@@ -276,9 +284,10 @@ class LifeCycleEventsTest {
         .build();
   }
 
-  private static void printCE(CloudEvent ce) {
+  private static CloudEvent printCE(CloudEvent ce) {
     if (ce.getData() instanceof PojoCloudEventData pojo) {
       logger.debug("CloudEvent {}, Data {}", ce.getId(), pojo.getValue());
     }
+    return ce;
   }
 }

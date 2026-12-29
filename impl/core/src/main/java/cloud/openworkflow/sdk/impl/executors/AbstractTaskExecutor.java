@@ -30,8 +30,6 @@ import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.WorkflowError;
-import cloud.openworkflow.sdk.impl.WorkflowException;
 import cloud.openworkflow.sdk.impl.WorkflowFilter;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
 import cloud.openworkflow.sdk.impl.WorkflowMutableInstance;
@@ -56,7 +54,6 @@ import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.TimeUnit;
 
 public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskExecutor<T> {
 
@@ -207,6 +204,7 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
       WorkflowContext workflowContext, Optional<TaskContext> parentContext, WorkflowModel input) {
     TaskContext taskContext = new TaskContext(input, position, parentContext, taskName, task);
     WorkflowMutableInstance instance = workflowContext.instance();
+    instance.rootContext(taskContext);
     instance.restoreContext(workflowContext, taskContext);
     CompletableFuture<TaskContext> completable = CompletableFuture.completedFuture(taskContext);
     if (!TaskExecutorHelper.isActive(workflowContext)) {
@@ -214,7 +212,6 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
     } else if (taskContext.isCompleted()) {
       return executeNext(completable, workflowContext);
     } else if (ifFilter.map(f -> f.test(workflowContext, taskContext, input)).orElse(true)) {
-      instance.addActiveTaskContext(taskContext);
       taskContext.iteration(workflowContext.instance().incIteration(position));
       completable =
           completable
@@ -239,6 +236,7 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
                     p -> taskContext.input(p.apply(workflowContext, t, t.rawInput())));
                 return t;
               })
+              .thenCompose(workflowContext.instance()::cancelCheck)
               .thenCompose(t -> execute(workflowContext, t))
               .thenCompose(workflowContext.instance()::cancelCheck)
               .thenApply(t -> {
@@ -265,27 +263,14 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
                       workflowContext,
                       taskContext,
                       e instanceof CompletionException ? e.getCause() : e))
-              .whenComplete((__, ___) -> instance.removeActiveTaskContext(taskContext));
-      if (timeout.isPresent()) {
-        completable =
-            completable
-                .orTimeout(
-                    timeout
-                        .map(t -> t.apply(workflowContext, taskContext, input))
-                        .orElseThrow()
-                        .toMillis(),
-                    TimeUnit.MILLISECONDS)
-                .exceptionallyCompose(e ->
-                    CompletableFuture.failedFuture(
-                        new WorkflowException(
-                            WorkflowError.timeout()
-                                .instance(taskContext.position().jsonPointer())
-                                .build(),
-                            e)));
-      }
-      return executeNext(completable, workflowContext);
+              .whenComplete((__, ___) -> taskContext.clear());
+      return executeNext(
+          WorkflowUtils.cancellingFutureTimeout(
+              completable, timeout, workflowContext, taskContext, input),
+          workflowContext);
     } else {
       taskContext.transition(getSkipTransition());
+      taskContext.clear();
       return executeNext(completable, workflowContext);
     }
   }

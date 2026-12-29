@@ -30,10 +30,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.SequencedCollection;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -64,8 +62,7 @@ public class WorkflowMutableInstance implements WorkflowInstance {
   private Lock statusLock = new ReentrantLock();
   private Map<CompletableFuture<TaskContext>, TaskContext> suspended;
 
-  private SequencedCollection<TaskContext> activeContext =
-      Collections.synchronizedList(new ArrayList<>());
+  private AtomicReference<TaskContext> rootContext = new AtomicReference<TaskContext>();
 
   private Collection<CompletableFuture<Boolean>> outOfOrderListeners =
       Collections.synchronizedList(new ArrayList<>());
@@ -178,7 +175,6 @@ public class WorkflowMutableInstance implements WorkflowInstance {
     additionalObjects.clear();
     workflowContext.definition().removeInstance(this);
     outOfOrderListeners.clear();
-    activeContext.clear();
     return ignored;
   }
 
@@ -378,12 +374,12 @@ public class WorkflowMutableInstance implements WorkflowInstance {
                     l -> l.onWorkflowResumed(new WorkflowResumedEvent(workflowContext)))));
   }
 
-  public void addActiveTaskContext(TaskContext context) {
-    activeContext.addFirst(context);
-  }
-
-  public void removeActiveTaskContext(TaskContext context) {
-    activeContext.remove(context);
+  public void rootContext(TaskContext context) {
+    // there is big assumption here, there are not more that one parent context active at given
+    // moment of time
+    if (context.parent().isEmpty()) {
+      rootContext.set(context);
+    }
   }
 
   private WorkflowStatus internalResume() {
@@ -452,16 +448,12 @@ public class WorkflowMutableInstance implements WorkflowInstance {
 
   private CompletableFuture<Boolean> internalCancel() {
     WorkflowStatus prevState;
-    Collection<TaskContext> toCancel;
     try {
       statusLock.lock();
-      if (TaskExecutorHelper.isActive(status.get())) {
-        prevState = status.getAndSet(WorkflowStatus.CANCELLED);
-        toCancel = new ArrayList<>(activeContext);
-      } else {
-        prevState = WorkflowStatus.CANCELLED;
-        toCancel = List.of();
-      }
+      prevState =
+          TaskExecutorHelper.isActive(status.get())
+              ? status.getAndSet(WorkflowStatus.CANCELLED)
+              : WorkflowStatus.CANCELLED;
     } finally {
       statusLock.unlock();
     }
@@ -476,8 +468,8 @@ public class WorkflowMutableInstance implements WorkflowInstance {
                                 l.onWorkflowCancelled(
                                     new WorkflowCancelledEvent(workflowContext)))))
             .thenApply(changed -> {
-              if (changed) {
-                toCancel.forEach(TaskContext::cancel);
+              if (changed && rootContext.get() != null) {
+                rootContext.get().cancel();
               }
               return changed;
             });

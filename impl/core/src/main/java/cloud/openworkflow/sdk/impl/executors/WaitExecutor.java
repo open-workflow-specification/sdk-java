@@ -26,6 +26,7 @@ import cloud.openworkflow.sdk.impl.WorkflowUtils;
 import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 public class WaitExecutor extends RegularTaskExecutor<WaitTask> {
@@ -58,12 +59,20 @@ public class WaitExecutor extends RegularTaskExecutor<WaitTask> {
       WorkflowContext workflow, TaskContext taskContext) {
     CompletableFuture<?> listenerFuture = workflow.instance().status(WorkflowStatus.WAITING);
     CompletableFuture<WorkflowModel> future = new CompletableFuture<>();
-    CompletableFuture.delayedExecutor(
-            durationResolver.apply(workflow, taskContext, taskContext.input()).toMillis(),
-            TimeUnit.MILLISECONDS,
-            workflow.definition().application().executorService())
-        .execute(
-            () -> listenerFuture.whenComplete((__, ___) -> future.complete(taskContext.output())));
+    ScheduledFuture<?> delayed =
+        workflow
+            .definition()
+            .application()
+            .scheduledExecutorService()
+            .schedule(
+                () ->
+                    listenerFuture.whenComplete((__, ___) -> future.complete(taskContext.output())),
+                durationResolver.apply(workflow, taskContext, taskContext.input()).toMillis(),
+                TimeUnit.MILLISECONDS);
+    taskContext.addCancelable(() -> {
+      future.cancel(true);
+      delayed.cancel(true);
+    });
     return future;
   }
 }

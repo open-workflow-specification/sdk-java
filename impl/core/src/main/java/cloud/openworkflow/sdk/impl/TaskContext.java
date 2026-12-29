@@ -20,8 +20,9 @@ import cloud.openworkflow.sdk.impl.executors.TransitionInfo;
 import cloud.openworkflow.sdk.impl.utils.CancelCompletable;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.SequencedCollection;
@@ -35,18 +36,20 @@ public class TaskContext implements TaskContextData {
   private final WorkflowPosition position;
   private final Instant startedAt;
   private final String taskName;
-  private final Map<String, Object> contextVariables;
+
   private final Optional<TaskContext> parentContext;
   private final Map<String, Object> correlatedValues = new ConcurrentHashMap<String, Object>();
+  private final Map<String, Object> contextVariables;
 
-  private final SequencedCollection<Runnable> cancelables =
-      Collections.synchronizedList(new ArrayList<Runnable>());
+  private final Collection<Runnable> cancelables = new ArrayList<>();
+  private final Collection<TaskContext> childContexts = new HashSet<>();
 
   private WorkflowModel input;
   private WorkflowModel output;
   private WorkflowModel rawOutput;
   private Instant completedAt;
   private TransitionInfo transition;
+
   private int retryAttempt;
   private int iteration;
   private AuthorizationDescriptor authorization;
@@ -80,10 +83,17 @@ public class TaskContext implements TaskContextData {
     this.input = input;
     this.output = output;
     this.rawOutput = rawOutput;
-    this.retryAttempt =
-        parentContext.map(ctx -> ctx.tryRetryCount.orElse(ctx.retryAttempt())).orElse(0);
-    this.contextVariables =
-        parentContext.map(p -> new HashMap<>(p.contextVariables)).orElseGet(HashMap::new);
+    if (parentContext.isPresent()) {
+      TaskContext parent = parentContext.orElseThrow();
+      this.retryAttempt = parent.tryRetryCount.orElse(parent.retryAttempt());
+      this.contextVariables = new HashMap<>(parent.contextVariables);
+      synchronized (parent.childContexts) {
+        parent.childContexts.add(this);
+      }
+    } else {
+      this.retryAttempt = 0;
+      this.contextVariables = new HashMap<>();
+    }
   }
 
   public void input(WorkflowModel input) {
@@ -213,15 +223,38 @@ public class TaskContext implements TaskContextData {
   }
 
   public void addCancelable(Runnable cancelable) {
-    cancelables.add(cancelable);
+    synchronized (cancelables) {
+      cancelables.add(cancelable);
+    }
   }
 
   public void addCancelable(CompletableFuture<?> completableFuture) {
-    cancelables.add(new CancelCompletable(completableFuture));
+    addCancelable(new CancelCompletable(completableFuture));
   }
 
   public void cancel() {
-    cancelables.forEach(Runnable::run);
+    SequencedCollection<TaskContext> childContext;
+    synchronized (childContexts) {
+      childContext = new ArrayList<>(childContexts);
+    }
+    childContext.forEach(TaskContext::cancel);
+    SequencedCollection<Runnable> toCancel;
+    synchronized (cancelables) {
+      toCancel = new ArrayList<>(cancelables);
+      cancelables.clear();
+    }
+    toCancel.forEach(Runnable::run);
+  }
+
+  public void clear() {
+    synchronized (cancelables) {
+      cancelables.clear();
+    }
+    parentContext.ifPresent(p -> {
+      synchronized (p.childContexts) {
+        p.childContexts.remove(this);
+      }
+    });
   }
 
   public void iteration(int iteration) {

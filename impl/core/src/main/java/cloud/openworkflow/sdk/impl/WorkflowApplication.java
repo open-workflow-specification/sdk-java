@@ -162,8 +162,6 @@ public class WorkflowApplication implements AutoCloseable {
     this.allowedCommands = Collections.unmodifiableSet(builder.allowedCommands);
     this.lifeCycleEventTypes = builder.lifeCycleEventTypes;
     this.httpTransportFactory = builder.httpTransportFactory;
-    // TODO search a better place to call this
-    httpTransportFactory.init(this);
   }
 
   public TaskExecutorFactory taskFactory() {
@@ -491,6 +489,11 @@ public class WorkflowApplication implements AutoCloseable {
       return this;
     }
 
+    public Builder withScheduledExecutorService(ScheduledExecutorService scheduledService) {
+      this.schedulerExecutorService = scheduledService;
+      return this;
+    }
+
     public WorkflowApplication build() {
       if (executorFactory == null) {
         executorFactory = new DefaultExecutorServiceFactory();
@@ -532,6 +535,9 @@ public class WorkflowApplication implements AutoCloseable {
         idFactory = new MonotonicUlidWorkflowInstanceIdFactory();
       }
 
+      if (schedulerExecutorService == null) {
+        schedulerExecutorService = Executors.newScheduledThreadPool(10);
+      }
       if (scheduler == null) {
         if (cronResolverFactory == null) {
           cronResolverFactory =
@@ -553,7 +559,6 @@ public class WorkflowApplication implements AutoCloseable {
                         }
                       });
         }
-        schedulerExecutorService = Executors.newSingleThreadScheduledExecutor();
         scheduler = new DefaultWorkflowScheduler(schedulerExecutorService, cronResolverFactory);
       }
       schedulerListener = new SchedulerListener(scheduler);
@@ -606,6 +611,7 @@ public class WorkflowApplication implements AutoCloseable {
                 .orElseGet(DefaultHttpTransportFactory::new);
       }
       WorkflowApplication app = new WorkflowApplication(this);
+      httpTransportFactory.init(app);
       return app;
     }
 
@@ -773,6 +779,10 @@ public class WorkflowApplication implements AutoCloseable {
 
   public WorkflowHttpTransportFactory transportFactory() {
     return httpTransportFactory;
+  }
+
+  public ScheduledExecutorService scheduledExecutorService() {
+    return schedulerExecutorService;
   }
 
   @SuppressWarnings("unchecked")

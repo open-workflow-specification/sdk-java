@@ -31,6 +31,7 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpTimeoutException;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeoutException;
@@ -163,20 +164,25 @@ public class WorkflowHttpHelper {
       WorkflowContext workflowContext,
       TaskContext taskContext,
       WorkflowHttpOutputFunction<T> function) {
-    return app.transportFactory()
-        .transport(workflowContext, taskContext)
-        .execute(requestInfo)
+    CompletableFuture<WorkflowHttpResponse<WorkflowModel>> future =
+        app.transportFactory().transport(workflowContext, taskContext).execute(requestInfo);
+    if (taskContext != null) {
+      taskContext.addCancelable(future);
+    }
+    return future
         .thenApply(v -> function.apply(v, requestInfo, app, taskContext))
         .exceptionallyCompose(ex -> CompletableFuture.failedFuture(fromError(ex, taskContext)));
   }
 
-  public static WorkflowException fromError(Throwable ex, TaskContext task) {
+  public static Exception fromError(Throwable ex, TaskContext task) {
     int statusCode = Errors.COMMUNICATION.status();
     ex = ex instanceof CompletionException && ex.getCause() != null ? ex.getCause() : ex;
     Throwable cause = ex;
     do {
       if (cause instanceof WorkflowException wfe) {
         return wfe;
+      } else if (cause instanceof CancellationException cancel) {
+        return cancel;
       } else if (cause instanceof TimeoutException
           || cause instanceof SocketTimeoutException
           || cause instanceof HttpTimeoutException) {

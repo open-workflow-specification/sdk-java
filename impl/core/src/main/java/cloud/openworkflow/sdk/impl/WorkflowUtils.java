@@ -44,8 +44,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.ServiceLoader;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -343,6 +346,49 @@ public class WorkflowUtils {
       Optional<WorkflowError.Builder> errorBuilder, String instance) {
     if (errorBuilder.isPresent()) {
       throw new WorkflowException(errorBuilder.orElseThrow().instance(instance).build());
+    }
+  }
+
+  public static <T> CompletableFuture<T> cancellingFutureTimeout(
+      CompletableFuture<T> originalFuture,
+      Optional<WorkflowValueResolver<Duration>> duration,
+      WorkflowContext workflowContext,
+      TaskContext taskContext,
+      WorkflowModel model) {
+    long timeout =
+        duration
+            .map(d -> d.apply(workflowContext, taskContext, model))
+            .orElse(Duration.ZERO)
+            .toMillis();
+    return timeout > 0
+        ? originalFuture
+            .copy()
+            .orTimeout(timeout, TimeUnit.MILLISECONDS)
+            .whenComplete((v, e) -> cancelIfTimeout(e, taskContext))
+            .exceptionallyCompose(
+                e -> CompletableFuture.failedFuture(timeoutToWorkflow(e, taskContext)))
+        : originalFuture;
+  }
+
+  public static WorkflowException timeoutToWorkflow(
+      TimeoutException timeout, TaskContext taskContext) {
+    return new WorkflowException(
+        WorkflowError.timeout()
+            .instance(taskContext.position().jsonPointer())
+            .title(timeout.getMessage())
+            .build(),
+        timeout);
+  }
+
+  private static Throwable timeoutToWorkflow(Throwable ex, TaskContext taskContext) {
+    Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
+    return cause instanceof TimeoutException timeout ? timeoutToWorkflow(timeout, taskContext) : ex;
+  }
+
+  public static void cancelIfTimeout(Throwable e, TaskContext context) {
+    Throwable realException = e instanceof CompletionException ? e.getCause() : e;
+    if (realException instanceof TimeoutException) {
+      context.cancel();
     }
   }
 }
