@@ -1,0 +1,17 @@
+document:
+  dsl: '1.0.3'
+  namespace: test
+  name: asyncapi-subscribe-while
+  version: '0.1.0'
+do:
+  - callAsyncApi:
+      call: asyncapi
+      with:
+        document:
+          endpoint: http://spec-server/asyncapi.yaml
+        operation: chatInbox
+        server:
+          name: greetingsServer
+        subscription:
+          consume:
+            while: '${ (. | length) < 2 }'

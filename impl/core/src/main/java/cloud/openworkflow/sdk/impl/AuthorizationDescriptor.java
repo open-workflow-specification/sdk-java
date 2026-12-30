@@ -15,4 +15,11 @@
  */
 package cloud.openworkflow.sdk.impl;
 
-public record AuthorizationDescriptor(String scheme, String parameter) {}
+public record AuthorizationDescriptor(String scheme, String parameter) {
+
+  /** Does not include the parameter, since it contains credentials. */
+  @Override
+  public String toString() {
+    return "AuthorizationDescriptor[scheme=" + scheme + ", parameter=***]";
+  }
+}

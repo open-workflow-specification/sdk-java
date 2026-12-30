@@ -1,0 +1,49 @@
+asyncapi: 2.6.0
+info:
+  title: Greeting Service
+  version: 1.0.0
+
+servers:
+  broker:
+    url: mqtt://{environment}.example.com:{port}
+    protocol: mqtt
+    bindings:
+      mqtt:
+        clientId: guest
+    variables:
+      environment:
+        default: dev
+      port:
+        default: '1883'
+
+channels:
+  greetings:
+    bindings:
+      mqtt:
+        custom: channel
+    publish:
+      bindings:
+        mqtt:
+          qos: 2
+      message:
+        oneOf:
+          - $ref: '#/components/messages/greeting'
+          - name: farewell
+    subscribe:
+      bindings:
+        mqtt:
+          qos: 1
+      message:
+        payload:
+          type: object
+
+components:
+  messages:
+    greeting:
+      name: greeting
+      bindings:
+        $ref: '#/components/messageBindings/json'
+  messageBindings:
+    json:
+      mqtt:
+        contentType: application/json

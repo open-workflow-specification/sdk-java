@@ -1,0 +1,19 @@
+document:
+  dsl: '1.0.3'
+  namespace: test
+  name: asyncapi-publish-v2
+  version: '0.1.0'
+do:
+  - callAsyncApi:
+      call: asyncapi
+      with:
+        document:
+          endpoint: http://spec-server/asyncapi-v2.yaml
+        channel: greetings
+        server:
+          name: broker
+          variables:
+            environment: staging
+        message:
+          payload:
+            greeting: hello
