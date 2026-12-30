@@ -37,6 +37,7 @@ import cloud.openworkflow.sdk.impl.lifecycle.ce.AbstractLifeCyclePublisher;
 import cloud.openworkflow.sdk.impl.lifecycle.ce.InputOutputLifeCycleCloudEventFactory;
 import cloud.openworkflow.sdk.impl.lifecycle.ce.TaskCancelledCEData;
 import cloud.openworkflow.sdk.impl.lifecycle.ce.TaskCompletedCEDataWithOutput;
+import cloud.openworkflow.sdk.impl.lifecycle.ce.TaskFailedCEData;
 import cloud.openworkflow.sdk.impl.lifecycle.ce.TaskStartedCEData;
 import cloud.openworkflow.sdk.impl.lifecycle.ce.WorkflowCancelledCEData;
 import cloud.openworkflow.sdk.impl.lifecycle.ce.WorkflowCompletedCEDataWithOutput;
@@ -147,6 +148,7 @@ class LifeCycleEventsTest {
     assertThat(instance.status()).isEqualTo(WorkflowStatus.FAULTED);
     assertPojoInCE(
         "org.open-workflow-specification.workflow.faulted.v1", WorkflowFailedCEData.class);
+    assertPojoInCE("org.open-workflow-specification.task.faulted.v1", TaskFailedCEData.class);
   }
 
   @Test

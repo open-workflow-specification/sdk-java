@@ -69,10 +69,7 @@ public class WaitExecutor extends RegularTaskExecutor<WaitTask> {
                     listenerFuture.whenComplete((__, ___) -> future.complete(taskContext.output())),
                 durationResolver.apply(workflow, taskContext, taskContext.input()).toMillis(),
                 TimeUnit.MILLISECONDS);
-    taskContext.addCancelable(() -> {
-      future.cancel(true);
-      delayed.cancel(true);
-    });
+    taskContext.addCancelable(future, () -> delayed.cancel(true));
     return future;
   }
 }

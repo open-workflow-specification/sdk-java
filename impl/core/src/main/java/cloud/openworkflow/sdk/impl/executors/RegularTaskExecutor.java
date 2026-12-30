@@ -63,8 +63,9 @@ public abstract class RegularTaskExecutor<T extends TaskBase> extends AbstractTa
   @Override
   protected CompletableFuture<TaskContext> execute(
       WorkflowContext workflow, TaskContext taskContext) {
-    return internalExecute(workflow, taskContext)
-        .thenApply(node -> taskContext.rawOutput(node).transition(transition));
+    CompletableFuture<WorkflowModel> completableFuture = internalExecute(workflow, taskContext);
+    taskContext.addCancelable(completableFuture);
+    return completableFuture.thenApply(node -> taskContext.rawOutput(node).transition(transition));
   }
 
   protected abstract CompletableFuture<WorkflowModel> internalExecute(

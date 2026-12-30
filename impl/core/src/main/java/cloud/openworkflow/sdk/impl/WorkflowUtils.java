@@ -362,7 +362,6 @@ public class WorkflowUtils {
             .toMillis();
     return timeout > 0
         ? originalFuture
-            .copy()
             .orTimeout(timeout, TimeUnit.MILLISECONDS)
             .whenComplete((v, e) -> cancelIfTimeout(e, taskContext))
             .exceptionallyCompose(
@@ -387,8 +386,8 @@ public class WorkflowUtils {
 
   public static void cancelIfTimeout(Throwable e, TaskContext context) {
     Throwable realException = e instanceof CompletionException ? e.getCause() : e;
-    if (realException instanceof TimeoutException) {
-      context.cancel();
+    if (realException instanceof TimeoutException timeout) {
+      context.timeout(timeout);
     }
   }
 }

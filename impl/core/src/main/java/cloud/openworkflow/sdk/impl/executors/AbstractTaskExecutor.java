@@ -250,7 +250,12 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
                     s -> validationError(s.validate(workflowContext.context()), t));
                 t.completedAt(Instant.now());
                 return t;
-              })
+              });
+      completable =
+          WorkflowUtils.cancellingFutureTimeout(
+              completable, timeout, workflowContext, taskContext, input);
+      completable =
+          completable
               .thenCompose(t ->
                   publishEvent(
                           workflowContext,
@@ -264,10 +269,7 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
                       taskContext,
                       e instanceof CompletionException ? e.getCause() : e))
               .whenComplete((__, ___) -> taskContext.clear());
-      return executeNext(
-          WorkflowUtils.cancellingFutureTimeout(
-              completable, timeout, workflowContext, taskContext, input),
-          workflowContext);
+      return executeNext(completable, workflowContext);
     } else {
       taskContext.transition(getSkipTransition());
       taskContext.clear();

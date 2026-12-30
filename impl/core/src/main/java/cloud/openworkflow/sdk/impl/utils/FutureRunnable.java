@@ -15,18 +15,26 @@
  */
 package cloud.openworkflow.sdk.impl.utils;
 
+import cloud.openworkflow.sdk.impl.WorkflowException;
 import java.util.concurrent.CompletableFuture;
 
-public class CancelCompletable implements Runnable {
+public record FutureRunnable(CompletableFuture<?> future, Runnable runnable) {
 
-  private final CompletableFuture<?> completableFuture;
-
-  public CancelCompletable(CompletableFuture<?> completableFuture) {
-    this.completableFuture = completableFuture;
+  public FutureRunnable(CompletableFuture<?> completableFuture) {
+    this(completableFuture, null);
   }
 
-  @Override
-  public void run() {
-    this.completableFuture.cancel(true);
+  public void cancel() {
+    future.cancel(true);
+    if (runnable != null) {
+      runnable.run();
+    }
+  }
+
+  public void timeout(WorkflowException ex) {
+    future.completeExceptionally(ex);
+    if (runnable != null) {
+      runnable.run();
+    }
   }
 }

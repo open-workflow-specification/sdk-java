@@ -123,6 +123,7 @@ public abstract class ListenExecutor extends RegularTaskExecutor<ListenTask> {
         EventRegistrationInfo untilInfo =
             EventRegistrationInfo.build(
                 untilRegBuilders, (ce, f) -> f.complete(null), eventConsumer, workflow, task);
+        task.addCancelable(untilInfo.completableFuture());
         untilInfo
             .completableFuture()
             .whenComplete((__, e) -> {

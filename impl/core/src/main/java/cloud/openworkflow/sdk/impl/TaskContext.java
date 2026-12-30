@@ -17,7 +17,7 @@ package cloud.openworkflow.sdk.impl;
 
 import cloud.openworkflow.sdk.api.types.TaskBase;
 import cloud.openworkflow.sdk.impl.executors.TransitionInfo;
-import cloud.openworkflow.sdk.impl.utils.CancelCompletable;
+import cloud.openworkflow.sdk.impl.utils.FutureRunnable;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -28,6 +28,8 @@ import java.util.Optional;
 import java.util.SequencedCollection;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 
 public class TaskContext implements TaskContextData {
 
@@ -41,7 +43,7 @@ public class TaskContext implements TaskContextData {
   private final Map<String, Object> correlatedValues = new ConcurrentHashMap<String, Object>();
   private final Map<String, Object> contextVariables;
 
-  private final Collection<Runnable> cancelables = new ArrayList<>();
+  private final Collection<FutureRunnable> cancelables = new ArrayList<>();
   private final Collection<TaskContext> childContexts = new HashSet<>();
 
   private WorkflowModel input;
@@ -222,28 +224,42 @@ public class TaskContext implements TaskContextData {
     return iteration;
   }
 
-  public void addCancelable(Runnable cancelable) {
+  public void addCancelable(FutureRunnable cancelable) {
     synchronized (cancelables) {
       cancelables.add(cancelable);
     }
   }
 
   public void addCancelable(CompletableFuture<?> completableFuture) {
-    addCancelable(new CancelCompletable(completableFuture));
+    addCancelable(new FutureRunnable(completableFuture));
   }
 
-  public void cancel() {
+  public void addCancelable(CompletableFuture<?> completableFuture, Runnable runnable) {
+    addCancelable(new FutureRunnable(completableFuture, runnable));
+  }
+
+  private void executeOnChildren(
+      Consumer<TaskContext> childConsumer, Consumer<FutureRunnable> thisConsumer) {
     SequencedCollection<TaskContext> childContext;
     synchronized (childContexts) {
       childContext = new ArrayList<>(childContexts);
     }
-    childContext.forEach(TaskContext::cancel);
-    SequencedCollection<Runnable> toCancel;
+    childContext.forEach(t -> childConsumer.accept(t));
+    SequencedCollection<FutureRunnable> toCancel;
     synchronized (cancelables) {
       toCancel = new ArrayList<>(cancelables);
       cancelables.clear();
     }
-    toCancel.forEach(Runnable::run);
+    toCancel.forEach(t -> thisConsumer.accept(t));
+  }
+
+  public void cancel() {
+    executeOnChildren(TaskContext::cancel, FutureRunnable::cancel);
+  }
+
+  public void timeout(TimeoutException ex) {
+    executeOnChildren(
+        t -> t.timeout(ex), t -> t.timeout(WorkflowUtils.timeoutToWorkflow(ex, this)));
   }
 
   public void clear() {
