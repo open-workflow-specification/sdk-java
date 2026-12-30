@@ -50,13 +50,17 @@ public final class AsyncApiChannelProviders implements AsyncApiChannelProvider {
   @Override
   public CompletableFuture<Void> publish(
       AsyncApiChannelInfo info, Map<String, Object> payload, Map<String, Object> headers) {
-    return find(info.protocol()).publish(info, payload, headers);
+    try {
+      return find(info.protocol()).publish(info, payload, headers);
+    } catch (RuntimeException ex) {
+      return CompletableFuture.failedFuture(ex);
+    }
   }
 
   @Override
   public AsyncApiSubscriptionHandle subscribe(
-      AsyncApiChannelInfo info, AsyncApiMessageHandler messageHandler) {
-    return find(info.protocol()).subscribe(info, messageHandler);
+      AsyncApiChannelInfo info, AsyncApiMessageHandler handler) {
+    return find(info.protocol()).subscribe(info, handler);
   }
 
   @Override

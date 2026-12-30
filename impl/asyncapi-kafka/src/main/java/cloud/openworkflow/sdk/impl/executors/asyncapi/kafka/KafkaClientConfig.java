@@ -77,7 +77,7 @@ class KafkaClientConfig {
     Map<String, Object> config = new HashMap<>();
     config.put(
         CommonClientConfigs.SECURITY_PROTOCOL_CONFIG,
-        (info.authorization().isPresent() ? "SASL_" : "") + (info.secure() ? "SSL" : "PLAINTEXT"));
+        info.authorization().isPresent() ? "SASL_PLAINTEXT" : "PLAINTEXT");
     config.putAll(clientProperties);
     config.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, info.serverUri().getRawAuthority());
     info.authorization().ifPresent(authorization -> authenticate(config, authorization));

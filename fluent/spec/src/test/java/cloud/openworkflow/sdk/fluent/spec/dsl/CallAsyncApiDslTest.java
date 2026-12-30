@@ -23,8 +23,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import cloud.openworkflow.sdk.api.types.AsyncApiArguments;
 import cloud.openworkflow.sdk.api.types.AsyncApiMessageConsumptionPolicyUnion;
+import cloud.openworkflow.sdk.api.types.ReferenceableAuthenticationPolicy;
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.fluent.spec.WorkflowBuilder;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -163,28 +165,55 @@ public class CallAsyncApiDslTest {
   }
 
   @Test
-  void when_call_asyncapi_with_basic_auth_on_document() {
-    Workflow wf =
-        WorkflowBuilder.workflow("f", "ns", "1")
-            .tasks(
-                call(
-                    asyncapi()
-                        .document("https://example.com/asyncapi.yaml", basic("alice", "secret"))
-                        .operation("greet")
-                        .message(Map.of("greeting", "hello"))))
-            .build();
+  void when_call_asyncapi_document_credentials_are_not_sent_to_the_server() {
+    for (CallAsyncAPISpec spec :
+        List.of(
+            asyncapi().document("https://example.com/asyncapi.yaml", basic("alice", "secret")),
+            asyncapi()
+                .document(
+                    URI.create("https://example.com/asyncapi.yaml"), basic("alice", "secret")))) {
+      var with = arguments(spec);
 
-    var with = wf.getDo().get(0).getTask().getCallTask().getCallAsyncAPI().getWith();
-    assertThat(with.getAuthentication()).isNotNull();
-    assertThat(with.getAuthentication().getAuthenticationPolicy()).isNotNull();
-    assertThat(
-            with.getAuthentication()
-                .getAuthenticationPolicy()
-                .getBasicAuthenticationPolicy()
-                .getBasic()
-                .getBasicAuthenticationProperties()
-                .getUsername())
-        .isEqualTo("alice");
+      assertThat(username(documentAuthentication(with))).isEqualTo("alice");
+      assertThat(with.getAuthentication()).isNull();
+    }
+  }
+
+  @Test
+  void when_call_asyncapi_document_and_server_have_their_own_credentials() {
+    var with =
+        arguments(
+            asyncapi()
+                .authentication(basic("broker", "secret"))
+                .document("https://example.com/asyncapi.yaml", basic("docs", "secret")));
+
+    assertThat(username(documentAuthentication(with))).isEqualTo("docs");
+    assertThat(username(with.getAuthentication())).isEqualTo("broker");
+  }
+
+  private static AsyncApiArguments arguments(CallAsyncAPISpec spec) {
+    return WorkflowBuilder.workflow("f", "ns", "1")
+        .tasks(call(spec))
+        .build()
+        .getDo()
+        .get(0)
+        .getTask()
+        .getCallTask()
+        .getCallAsyncAPI()
+        .getWith();
+  }
+
+  private static ReferenceableAuthenticationPolicy documentAuthentication(AsyncApiArguments with) {
+    return with.getDocument().getEndpoint().getEndpointConfiguration().getAuthentication();
+  }
+
+  private static String username(ReferenceableAuthenticationPolicy authentication) {
+    return authentication
+        .getAuthenticationPolicy()
+        .getBasicAuthenticationPolicy()
+        .getBasic()
+        .getBasicAuthenticationProperties()
+        .getUsername();
   }
 
   @Test

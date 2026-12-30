@@ -15,12 +15,15 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * Protocol specific information defined in the AsyncAPI document. Each map is indexed by protocol
  * name, and it is up to the {@link AsyncApiChannelProvider} to interpret the content of the
- * protocols it supports. References to the components of the document are already resolved.
+ * protocols it supports. References to the components of the document are already resolved. The
+ * maps are unmodifiable copies of the given ones.
  *
  * @param server the bindings of the selected server
  * @param channel the bindings of the channel
@@ -32,4 +35,21 @@ public record AsyncApiBindings(
     Map<String, Object> channel,
     Map<String, Object> operation,
     Map<String, Map<String, Object>> messages) {
+
+  public AsyncApiBindings {
+    server = ImmutableCopies.copyOrEmpty(server);
+    channel = ImmutableCopies.copyOrEmpty(channel);
+    operation = ImmutableCopies.copyOrEmpty(operation);
+    messages = copyMessages(messages);
+  }
+
+  private static Map<String, Map<String, Object>> copyMessages(
+      Map<String, Map<String, Object>> messages) {
+    if (messages == null) {
+      return Map.of();
+    }
+    Map<String, Map<String, Object>> copy = new LinkedHashMap<>();
+    messages.forEach((name, bindings) -> copy.put(name, ImmutableCopies.copyOrEmpty(bindings)));
+    return Collections.unmodifiableMap(copy);
+  }
 }

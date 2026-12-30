@@ -15,42 +15,24 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
+import cloud.openworkflow.sdk.api.types.AsyncApiArguments;
 import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
-import cloud.openworkflow.sdk.api.types.AsyncApiMessageConsumptionPolicyUnion;
 import cloud.openworkflow.sdk.api.types.AsyncApiServer;
 import cloud.openworkflow.sdk.api.types.ExternalResource;
 import cloud.openworkflow.sdk.impl.AuthorizationDescriptor;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
-import cloud.openworkflow.sdk.impl.WorkflowPredicate;
-import cloud.openworkflow.sdk.impl.WorkflowValueResolver;
 import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import cloud.openworkflow.sdk.impl.executors.CallableTask;
-import cloud.openworkflow.sdk.impl.executors.TaskExecutor;
 import java.net.URI;
-import java.time.Duration;
-import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-class AsyncAPIExecutor implements CallableTask {
-
-  record PublishConfig(
-      WorkflowValueResolver<Map<String, Object>> payloadResolver,
-      WorkflowValueResolver<Map<String, Object>> headersResolver) {}
-
-  record SubscribeConfig(
-      Optional<WorkflowPredicate> filterPredicate,
-      AsyncApiMessageConsumptionPolicyUnion consumePolicy,
-      Optional<WorkflowValueResolver<Duration>> consumeTimeout,
-      Optional<WorkflowPredicate> whilePredicate,
-      Optional<WorkflowPredicate> untilPredicate,
-      TaskExecutor<?> foreachExecutor,
-      String foreachItem,
-      String foreachAt,
-      ForeachItemProcessor itemProcessor) {}
+abstract class AsyncApiExecutor implements CallableTask {
 
   private static final String NO_HTTP_METHOD = "";
 
@@ -59,28 +41,25 @@ class AsyncAPIExecutor implements CallableTask {
   private final String channelName;
   private final AsyncApiServer serverConfig;
   private final AsyncApiProtocol protocolConfig;
-  private final Optional<WorkflowAuthProvider> authProvider;
-  private final PublishConfig publishConfig;
-  private final SubscribeConfig subscribeConfig;
+  private final WorkflowAuthProvider authProvider;
 
-  AsyncAPIExecutor(
-      ExternalResource document,
-      String operationName,
-      String channelName,
-      AsyncApiServer serverConfig,
-      AsyncApiProtocol protocolConfig,
-      Optional<WorkflowAuthProvider> authProvider,
-      PublishConfig publishConfig,
-      SubscribeConfig subscribeConfig) {
-    this.document = document;
-    this.operationName = operationName;
-    this.channelName = channelName;
-    this.serverConfig = serverConfig;
-    this.protocolConfig = protocolConfig;
+  protected AsyncApiExecutor(AsyncApiArguments arguments, WorkflowAuthProvider authProvider) {
+    this.document = arguments.getDocument();
+    this.operationName = arguments.getOperation();
+    this.channelName = arguments.getChannel();
+    this.serverConfig = arguments.getServer();
+    this.protocolConfig = arguments.getProtocol();
     this.authProvider = authProvider;
-    this.publishConfig = publishConfig;
-    this.subscribeConfig = subscribeConfig;
   }
+
+  protected abstract UnifiedAsyncApi.Operation channelOperation(UnifiedAsyncApi.Channel channel);
+
+  protected abstract CompletableFuture<WorkflowModel> execute(
+      AsyncApiChannelProvider provider,
+      AsyncApiChannelInfo channelInfo,
+      WorkflowContext workflowContext,
+      TaskContext taskContext,
+      WorkflowModel input);
 
   @Override
   public CompletableFuture<WorkflowModel> apply(
@@ -88,27 +67,25 @@ class AsyncAPIExecutor implements CallableTask {
     return workflowContext
         .definition()
         .resourceLoader()
-        .load(document, AsyncAPIReader::read, workflowContext, taskContext, input)
-        .thenCompose(asyncApi -> resolveChannelInfo(asyncApi, workflowContext, taskContext))
-        .thenCompose(channelInfo -> {
-          AsyncApiChannelProvider provider =
-              lookupProvider(channelInfo.protocol(), workflowContext, taskContext);
-          if (publishConfig != null) {
-            return doPublish(provider, channelInfo, workflowContext, taskContext, input);
-          } else {
-            return doSubscribe(provider, channelInfo, workflowContext, taskContext, input);
-          }
-        });
+        .load(document, AsyncApiReader::read, workflowContext, taskContext, input)
+        .thenCompose(asyncapi -> resolveChannelInfo(asyncapi, workflowContext, taskContext))
+        .thenCompose(channelInfo ->
+            execute(
+                lookupProvider(channelInfo.protocol(), workflowContext, taskContext),
+                channelInfo,
+                workflowContext,
+                taskContext,
+                input));
   }
 
   private CompletableFuture<AsyncApiChannelInfo> resolveChannelInfo(
-      UnifiedAsyncAPI asyncApi, WorkflowContext workflowContext, TaskContext taskContext) {
-    UnifiedAsyncAPI.Server server = resolveServer(asyncApi);
+      UnifiedAsyncApi asyncApi, WorkflowContext workflowContext, TaskContext taskContext) {
+    UnifiedAsyncApi.Server server = resolveServer(asyncApi);
     ResolvedChannel resolvedChannel = resolveChannel(asyncApi);
     String url = substituteVariables(server.effectiveUrl(), server);
-    URI serverUri = URI.create(url.contains("://") ? url : server.protocol() + "://" + url);
+    AsyncApiProtocol protocol = parseProtocol(server.protocol());
+    URI serverUri = URI.create(url.contains("://") ? url : protocol.value() + "://" + url);
 
-    ServerProtocol protocol = ServerProtocol.from(server.protocol());
     AsyncApiBindings bindings =
         new AsyncApiBindingsReader(asyncApi.components())
             .read(server, resolvedChannel.channel(), resolvedChannel.operation());
@@ -119,41 +96,47 @@ class AsyncAPIExecutor implements CallableTask {
                 serverUri,
                 resolvedChannel.address(),
                 operationName != null ? operationName : channelName,
-                protocol.type(),
-                protocol.secure(),
+                protocol,
                 authorization,
                 bindings));
   }
 
+  private static AsyncApiProtocol parseProtocol(String protocol) {
+    if (protocol == null) {
+      throw new IllegalArgumentException("AsyncAPI server has no protocol defined");
+    }
+    try {
+      return AsyncApiProtocol.fromValue(protocol.toLowerCase(Locale.ROOT));
+    } catch (IllegalArgumentException ex) {
+      throw new IllegalArgumentException(
+          "Unknown protocol '" + protocol + "' in AsyncAPI document", ex);
+    }
+  }
+
   private CompletableFuture<Optional<AuthorizationDescriptor>> authorize(
       URI serverUri, WorkflowContext workflowContext, TaskContext taskContext) {
-    if (authProvider.isEmpty()) {
+    if (authProvider == null) {
       return CompletableFuture.completedFuture(Optional.empty());
     }
-    WorkflowAuthProvider auth = authProvider.get();
-    return auth.content(workflowContext, taskContext, serverUri, NO_HTTP_METHOD)
+    return authProvider
+        .content(workflowContext, taskContext, serverUri, NO_HTTP_METHOD)
         .thenApply(parameter -> {
-          taskContext.authorization(auth.scheme(), parameter);
+          taskContext.authorization(authProvider.scheme(), parameter);
           return Optional.of(taskContext.authorization());
         });
   }
 
-  private UnifiedAsyncAPI.Server resolveServer(UnifiedAsyncAPI asyncApi) {
+  private UnifiedAsyncApi.Server resolveServer(UnifiedAsyncApi asyncApi) {
     if (asyncApi.servers() == null || asyncApi.servers().isEmpty()) {
       throw new IllegalArgumentException("AsyncAPI document has no servers defined");
     }
     if (serverConfig != null && serverConfig.getName() != null) {
-      UnifiedAsyncAPI.Server server = asyncApi.servers().get(serverConfig.getName());
-      if (server != null) {
-        return server;
-      }
-      throw new IllegalArgumentException(
-          "Server '" + serverConfig.getName() + "' not found in AsyncAPI document");
+      return find("Server", serverConfig.getName(), asyncApi.servers());
     }
     if (protocolConfig != null) {
       String proto = protocolConfig.value();
       return asyncApi.servers().values().stream()
-          .filter(s -> proto.equals(s.protocol()))
+          .filter(s -> proto.equalsIgnoreCase(s.protocol()))
           .findFirst()
           .orElseThrow(() ->
               new IllegalArgumentException(
@@ -163,12 +146,12 @@ class AsyncAPIExecutor implements CallableTask {
   }
 
   private record ResolvedChannel(
-      String address, UnifiedAsyncAPI.Channel channel, UnifiedAsyncAPI.Operation operation) {}
+      String address, UnifiedAsyncApi.Channel channel, UnifiedAsyncApi.Operation operation) {}
 
-  private ResolvedChannel resolveChannel(UnifiedAsyncAPI asyncApi) {
-    UnifiedAsyncAPI.Operation operation =
-        operationName != null && asyncApi.isV3() && asyncApi.operations() != null
-            ? asyncApi.operations().get(operationName)
+  private ResolvedChannel resolveChannel(UnifiedAsyncApi asyncApi) {
+    UnifiedAsyncApi.Operation operation =
+        operationName != null && asyncApi.isV3()
+            ? find("Operation", operationName, asyncApi.operations())
             : null;
     String name =
         channelName == null && operation != null && operation.channel() != null
@@ -176,65 +159,50 @@ class AsyncAPIExecutor implements CallableTask {
             : channelName;
     if (name == null) {
       throw new IllegalArgumentException(
-          "Cannot resolve channel: provide 'channel' (v2) or 'operation' (v3)");
+          operation != null
+              ? "Operation '%s' has no channel in AsyncAPI document".formatted(operationName)
+              : "Cannot resolve channel: provide 'channel' (v2) or 'operation' (v3)."
+                  + " The AsyncAPI document version is "
+                  + asyncApi.asyncapi());
     }
-    UnifiedAsyncAPI.Channel channel =
-        asyncApi.channels() != null ? asyncApi.channels().get(name) : null;
-    if (channel == null) {
-      return new ResolvedChannel(name, null, operation);
-    }
+    UnifiedAsyncApi.Channel channel = find("Channel", name, asyncApi.channels());
     if (operation == null) {
-      operation = publishConfig != null ? channel.publish() : channel.subscribe();
+      operation = channelOperation(channel);
     }
     return new ResolvedChannel(
         channel.address() != null ? channel.address() : name, channel, operation);
   }
 
-  private String substituteVariables(String url, UnifiedAsyncAPI.Server docServer) {
+  private static <T> T find(String type, String name, Map<String, T> candidates) {
+    T found = candidates != null ? candidates.get(name) : null;
+    if (found == null) {
+      throw new IllegalArgumentException(
+          "%s '%s' not found in AsyncAPI document. Available: %s"
+              .formatted(type, name, candidates != null ? candidates.keySet() : Set.of()));
+    }
+    return found;
+  }
+
+  private String substituteVariables(String url, UnifiedAsyncApi.Server docServer) {
     if (serverConfig != null
         && serverConfig.getVariables() != null
         && serverConfig.getVariables().getAdditionalProperties() != null) {
       for (Map.Entry<String, Object> entry :
           serverConfig.getVariables().getAdditionalProperties().entrySet()) {
-        url = url.replace("{" + entry.getKey() + "}", entry.getValue().toString());
+        if (entry.getValue() != null) {
+          url = url.replace("{" + entry.getKey() + "}", entry.getValue().toString());
+        }
       }
     }
     if (docServer.variables() != null) {
-      for (Map.Entry<String, UnifiedAsyncAPI.ServerVariable> entry :
+      for (Map.Entry<String, UnifiedAsyncApi.ServerVariable> entry :
           docServer.variables().entrySet()) {
-        if (entry.getValue().defaultValue() != null) {
+        if (entry.getValue() != null && entry.getValue().defaultValue() != null) {
           url = url.replace("{" + entry.getKey() + "}", entry.getValue().defaultValue());
         }
       }
     }
     return url;
-  }
-
-  private CompletableFuture<WorkflowModel> doPublish(
-      AsyncApiChannelProvider provider,
-      AsyncApiChannelInfo channelInfo,
-      WorkflowContext workflowContext,
-      TaskContext taskContext,
-      WorkflowModel input) {
-    Map<String, Object> payload =
-        publishConfig.payloadResolver() != null
-            ? publishConfig.payloadResolver().apply(workflowContext, taskContext, input)
-            : Collections.emptyMap();
-    Map<String, Object> headers =
-        publishConfig.headersResolver() != null
-            ? publishConfig.headersResolver().apply(workflowContext, taskContext, input)
-            : Collections.emptyMap();
-    return provider.publish(channelInfo, payload, headers).thenApply(v -> input);
-  }
-
-  private CompletableFuture<WorkflowModel> doSubscribe(
-      AsyncApiChannelProvider provider,
-      AsyncApiChannelInfo channelInfo,
-      WorkflowContext workflowContext,
-      TaskContext taskContext,
-      WorkflowModel input) {
-    return new AsyncApiMessageCollector(subscribeConfig, workflowContext, taskContext)
-        .collect(provider, channelInfo, input);
   }
 
   private AsyncApiChannelProvider lookupProvider(
@@ -259,6 +227,6 @@ class AsyncAPIExecutor implements CallableTask {
                 "Missing AsyncApiChannelProvider. Register one via"
                     + " WorkflowApplication.builder().withAdditionalObject(\""
                     + AsyncApiChannelProvider.ASYNC_API_CHANNEL_PROVIDER
-                    + "\", provider)"));
+                    + "\", (workflow, task) -> provider)"));
   }
 }

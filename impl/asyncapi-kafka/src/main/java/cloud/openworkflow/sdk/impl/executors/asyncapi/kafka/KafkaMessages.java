@@ -18,7 +18,7 @@ package cloud.openworkflow.sdk.impl.executors.asyncapi.kafka;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiInboundMessage;
 import cloud.openworkflow.sdk.impl.jackson.JsonUtils;
 import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -33,21 +33,18 @@ class KafkaMessages {
   private KafkaMessages() {}
 
   static ProducerRecord<byte[], byte[]> toRecord(
-      String topic,
-      Optional<String> key,
-      Map<String, Object> payload,
-      Map<String, Object> headers) {
+      String topic, String key, Map<String, Object> payload, Map<String, Object> headers) {
     ProducerRecord<byte[], byte[]> message =
         new ProducerRecord<>(
             topic,
-            key.map(k -> k.getBytes(StandardCharsets.UTF_8)).orElse(null),
+            key != null ? key.getBytes(StandardCharsets.UTF_8) : null,
             JsonUtils.mapper().writeValueAsBytes(payload));
     headers.forEach((name, value) -> message.headers().add(name, headerValue(value)));
     return message;
   }
 
   static AsyncApiInboundMessage fromRecord(ConsumerRecord<byte[], byte[]> message) {
-    Map<String, Object> headers = new HashMap<>();
+    Map<String, Object> headers = new LinkedHashMap<>();
     for (Header header : message.headers()) {
       if (header.value() != null) {
         headers.put(header.key(), new String(header.value(), StandardCharsets.UTF_8));

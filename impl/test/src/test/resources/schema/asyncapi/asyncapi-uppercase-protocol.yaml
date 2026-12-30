@@ -1,0 +1,21 @@
+asyncapi: 2.6.0
+info:
+  title: Greeting Service
+  version: 1.0.0
+
+servers:
+  mqttBroker:
+    url: mqtt.example.com:1883
+    protocol: MQTT
+  kafkaBroker:
+    url: kafka.example.com:9092
+    protocol: KAFKA
+    variables:
+      withoutDefinition:
+
+channels:
+  greetings:
+    publish:
+      message:
+        payload:
+          type: object

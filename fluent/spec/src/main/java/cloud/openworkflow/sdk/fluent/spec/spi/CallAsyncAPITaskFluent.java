@@ -24,6 +24,7 @@ import cloud.openworkflow.sdk.api.types.AsyncApiMessageHeaders;
 import cloud.openworkflow.sdk.api.types.AsyncApiMessagePayload;
 import cloud.openworkflow.sdk.api.types.AsyncApiOutboundMessage;
 import cloud.openworkflow.sdk.api.types.AsyncApiServer;
+import cloud.openworkflow.sdk.api.types.AsyncApiServerVariables;
 import cloud.openworkflow.sdk.api.types.AsyncApiSubscription;
 import cloud.openworkflow.sdk.api.types.CallAsyncAPI;
 import cloud.openworkflow.sdk.api.types.Endpoint;
@@ -45,109 +46,96 @@ import java.util.function.Consumer;
 public interface CallAsyncAPITaskFluent<SELF extends TaskBaseBuilder<SELF>> {
 
   default CallAsyncAPI build() {
-    return ((CallAsyncAPI) this.self().getTask());
+    return (CallAsyncAPI) self().getTask();
   }
 
   SELF self();
 
   default SELF document(String uri) {
-    ((CallAsyncAPI) this.self().getTask())
-        .getWith()
-        .setDocument(new ExternalResource().withEndpoint(EndpointUtil.fromString(uri)));
-    return self();
+    return document(EndpointUtil.fromString(uri));
   }
 
   default SELF document(URI uri) {
-    ((CallAsyncAPI) this.self().getTask())
-        .getWith()
-        .withDocument(
-            new ExternalResource()
-                .withEndpoint(
-                    new Endpoint().withUriTemplate(new UriTemplate().withLiteralUri(uri))));
-    return self();
+    return document(new Endpoint().withUriTemplate(new UriTemplate().withLiteralUri(uri)));
   }
 
+  /**
+   * Sets the AsyncAPI document and the credentials to download it. They are not used to connect to
+   * the server, see {@link #authentication(AuthenticationConfigurer)}.
+   *
+   * @param uri the location of the document
+   * @param authenticationConfigurer the credentials to download the document
+   * @return this builder
+   */
   default SELF document(String uri, AuthenticationConfigurer authenticationConfigurer) {
-    final ReferenceableAuthenticationPolicyBuilder policy =
-        new ReferenceableAuthenticationPolicyBuilder();
-    authenticationConfigurer.accept(policy);
-    ReferenceableAuthenticationPolicy auth = policy.build();
-    ((CallAsyncAPI) this.self().getTask()).getWith().setAuthentication(auth);
-    ((CallAsyncAPI) this.self().getTask())
-        .getWith()
-        .setDocument(new ExternalResource().withEndpoint(EndpointUtil.fromString(uri, auth)));
-    return self();
+    return document(EndpointUtil.fromString(uri, buildPolicy(authenticationConfigurer)));
   }
 
+  /**
+   * Same as {@link #document(String, AuthenticationConfigurer)}.
+   *
+   * @param uri the location of the document
+   * @param authenticationConfigurer the credentials to download the document
+   * @return this builder
+   */
   default SELF document(URI uri, AuthenticationConfigurer authenticationConfigurer) {
-    final ReferenceableAuthenticationPolicyBuilder policy =
-        new ReferenceableAuthenticationPolicyBuilder();
-    authenticationConfigurer.accept(policy);
-    ReferenceableAuthenticationPolicy auth = policy.build();
-    ((CallAsyncAPI) this.self().getTask()).getWith().setAuthentication(auth);
-    ((CallAsyncAPI) this.self().getTask())
-        .getWith()
-        .setDocument(
-            new ExternalResource()
-                .withEndpoint(
-                    new Endpoint()
-                        .withEndpointConfiguration(
-                            new EndpointConfiguration()
-                                .withUri(
-                                    new EndpointUri()
-                                        .withLiteralEndpointURI(
-                                            new UriTemplate().withLiteralUri(uri)))
-                                .withAuthentication(auth))));
+    return document(
+        new Endpoint()
+            .withEndpointConfiguration(
+                new EndpointConfiguration()
+                    .withUri(
+                        new EndpointUri()
+                            .withLiteralEndpointURI(new UriTemplate().withLiteralUri(uri)))
+                    .withAuthentication(buildPolicy(authenticationConfigurer))));
+  }
+
+  private SELF document(Endpoint endpoint) {
+    arguments().setDocument(new ExternalResource().withEndpoint(endpoint));
     return self();
   }
 
   default SELF channel(String channel) {
-    ((CallAsyncAPI) this.self().getTask()).getWith().setChannel(channel);
+    arguments().setChannel(channel);
     return self();
   }
 
   default SELF operation(String operation) {
-    ((CallAsyncAPI) this.self().getTask()).getWith().setOperation(operation);
+    arguments().setOperation(operation);
     return self();
   }
 
   default SELF server(String name) {
-    ((CallAsyncAPI) this.self().getTask()).getWith().setServer(new AsyncApiServer(name));
+    arguments().setServer(new AsyncApiServer(name));
     return self();
   }
 
   default SELF server(String name, Map<String, Object> variables) {
     AsyncApiServer server = new AsyncApiServer(name);
-    cloud.openworkflow.sdk.api.types.AsyncApiServerVariables vars =
-        new cloud.openworkflow.sdk.api.types.AsyncApiServerVariables();
+    AsyncApiServerVariables vars = new AsyncApiServerVariables();
     variables.forEach(vars::withAdditionalProperty);
     server.setVariables(vars);
-    ((CallAsyncAPI) this.self().getTask()).getWith().setServer(server);
+    arguments().setServer(server);
     return self();
   }
 
   default SELF protocol(AsyncApiArguments.AsyncApiProtocol protocol) {
-    ((CallAsyncAPI) this.self().getTask()).getWith().setProtocol(protocol);
+    arguments().setProtocol(protocol);
     return self();
   }
 
+  /**
+   * Same as {@link #payload(Map)}.
+   *
+   * @param payload the payload of the message to publish
+   * @return this builder
+   */
   default SELF message(Map<String, Object> payload) {
-    AsyncApiOutboundMessage msg = ensureMessage();
-    AsyncApiMessagePayload p = new AsyncApiMessagePayload();
-    payload.forEach(p::withAdditionalProperty);
-    msg.setPayload(p);
-    return self();
+    return payload(payload);
   }
 
   default SELF message(Map<String, Object> payload, Map<String, Object> headers) {
-    AsyncApiOutboundMessage msg = ensureMessage();
-    AsyncApiMessagePayload p = new AsyncApiMessagePayload();
-    payload.forEach(p::withAdditionalProperty);
-    msg.setPayload(p);
-    AsyncApiMessageHeaders h = new AsyncApiMessageHeaders();
-    headers.forEach(h::withAdditionalProperty);
-    msg.setHeaders(h);
-    return self();
+    payload(payload);
+    return headers(headers);
   }
 
   default SELF payload(Map<String, Object> payload) {
@@ -167,7 +155,7 @@ public interface CallAsyncAPITaskFluent<SELF extends TaskBaseBuilder<SELF>> {
   }
 
   private AsyncApiOutboundMessage ensureMessage() {
-    AsyncApiArguments args = ((CallAsyncAPI) this.self().getTask()).getWith();
+    AsyncApiArguments args = arguments();
     if (args.getMessage() == null) {
       args.setMessage(new AsyncApiOutboundMessage());
     }
@@ -176,18 +164,10 @@ public interface CallAsyncAPITaskFluent<SELF extends TaskBaseBuilder<SELF>> {
 
   default SELF subscription(
       Consumer<SubscriptionIteratorBuilder<TaskItemListBuilder>> foreachConfigurer) {
-    AsyncApiArguments args = ((CallAsyncAPI) this.self().getTask()).getWith();
-    if (args.getSubscription() == null) {
-      args.setSubscription(
-          new AsyncApiSubscription(
-              new AsyncApiMessageConsumptionPolicyUnion()
-                  .withAsyncApiMessageConsumptionPolicyAmount(
-                      new AsyncApiMessageConsumptionPolicyAmount(1))));
-    }
     SubscriptionIteratorBuilder<TaskItemListBuilder> builder =
         new SubscriptionIteratorBuilder<>(new TaskItemListBuilder(0));
     foreachConfigurer.accept(builder);
-    args.getSubscription().setForeach(builder.build());
+    ensureSubscription().setForeach(builder.build());
     return self();
   }
 
@@ -252,7 +232,7 @@ public interface CallAsyncAPITaskFluent<SELF extends TaskBaseBuilder<SELF>> {
   }
 
   private AsyncApiSubscription ensureSubscription() {
-    AsyncApiArguments args = ((CallAsyncAPI) this.self().getTask()).getWith();
+    AsyncApiArguments args = arguments();
     if (args.getSubscription() == null) {
       args.setSubscription(
           new AsyncApiSubscription(
@@ -263,11 +243,27 @@ public interface CallAsyncAPITaskFluent<SELF extends TaskBaseBuilder<SELF>> {
     return args.getSubscription();
   }
 
+  /**
+   * Sets the credentials to connect to the server. They are not used to download the document, see
+   * {@link #document(String, AuthenticationConfigurer)}.
+   *
+   * @param authenticationConfigurer the credentials of the server
+   * @return this builder
+   */
   default SELF authentication(AuthenticationConfigurer authenticationConfigurer) {
-    final ReferenceableAuthenticationPolicyBuilder policy =
+    arguments().setAuthentication(buildPolicy(authenticationConfigurer));
+    return self();
+  }
+
+  private AsyncApiArguments arguments() {
+    return ((CallAsyncAPI) self().getTask()).getWith();
+  }
+
+  private static ReferenceableAuthenticationPolicy buildPolicy(
+      AuthenticationConfigurer authenticationConfigurer) {
+    ReferenceableAuthenticationPolicyBuilder policy =
         new ReferenceableAuthenticationPolicyBuilder();
     authenticationConfigurer.accept(policy);
-    ((CallAsyncAPI) this.self().getTask()).getWith().setAuthentication(policy.build());
-    return self();
+    return policy.build();
   }
 }

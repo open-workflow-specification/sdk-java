@@ -99,7 +99,7 @@ class KafkaChannelProviderTest {
   private static final String PASSWORD = "pa\"ss\\word";
 
   @Container private static final KafkaContainer kafka = new KafkaContainer(IMAGE);
-  public static final AsyncApiBindings ASYNC_API_BINDINGS =
+  private static final AsyncApiBindings ASYNC_API_BINDINGS =
       new AsyncApiBindings(Map.of(), Map.of(), Map.of(), Map.of());
 
   // Backslashes are escaped twice: for the broker properties file and for the JAAS configuration
@@ -298,9 +298,9 @@ class KafkaChannelProviderTest {
 
   @Test
   void tls() throws Exception {
-    try (KafkaChannelProvider provider = fromBeginning(trustStore())) {
-      run(provider, secureSpec(tlsKafka).operation("send").message(Map.of("a", 1)), Map.of());
-      assertThat(payloads(consume(provider, secureSpec(tlsKafka).consumeAmount(1))))
+    try (KafkaChannelProvider provider = fromBeginning(trustStore("SSL"))) {
+      run(provider, spec(tlsKafka).operation("send").message(Map.of("a", 1)), Map.of());
+      assertThat(payloads(consume(provider, spec(tlsKafka).consumeAmount(1))))
           .containsExactly(Map.of("a", 1));
     }
   }
@@ -308,42 +308,39 @@ class KafkaChannelProviderTest {
   @Test
   void tlsWithAuthentication() throws Exception {
     AuthenticationConfigurer alice = basic("alice", "secret");
-    try (KafkaChannelProvider provider = fromBeginning(trustStore())) {
+    try (KafkaChannelProvider provider = fromBeginning(trustStore("SASL_SSL"))) {
       run(
           provider,
-          secureSpec(tlsSecuredKafka)
-              .operation("send")
-              .message(Map.of("a", 1))
-              .authentication(alice),
+          spec(tlsSecuredKafka).operation("send").message(Map.of("a", 1)).authentication(alice),
           Map.of());
       assertThat(
               payloads(
-                  consume(
-                      provider,
-                      secureSpec(tlsSecuredKafka).consumeAmount(1).authentication(alice))))
+                  consume(provider, spec(tlsSecuredKafka).consumeAmount(1).authentication(alice))))
           .containsExactly(Map.of("a", 1));
     }
   }
 
   @Test
   void untrustedCertificateFailsTheTask() {
-    try (KafkaChannelProvider provider = fromBeginning(Map.of())) {
+    try (KafkaChannelProvider provider = fromBeginning(Map.of("security.protocol", "SSL"))) {
       assertThatThrownBy(() ->
-              run(
-                  provider,
-                  secureSpec(tlsKafka).operation("send").message(Map.of("a", 1)),
-                  Map.of()))
+              run(provider, spec(tlsKafka).operation("send").message(Map.of("a", 1)), Map.of()))
           .hasStackTraceContaining(SslAuthenticationException.class.getName());
-      assertThatThrownBy(() -> consume(provider, secureSpec(tlsKafka).consumeAmount(1)))
+      assertThatThrownBy(() -> consume(provider, spec(tlsKafka).consumeAmount(1)))
           .hasStackTraceContaining(SslAuthenticationException.class.getName());
     }
   }
 
-  private static Map<String, Object> trustStore() {
+  private static Map<String, Object> trustStore(String securityProtocol) {
     return Map.of(
-        "ssl.truststore.location", certificate.trustStore().toString(),
-        "ssl.truststore.type", TestCertificate.TYPE,
-        "ssl.truststore.password", TestCertificate.PASSWORD);
+        "security.protocol",
+        securityProtocol,
+        "ssl.truststore.location",
+        certificate.trustStore().toString(),
+        "ssl.truststore.type",
+        TestCertificate.TYPE,
+        "ssl.truststore.password",
+        TestCertificate.PASSWORD);
   }
 
   private static AuthenticationConfigurer oauth2(HttpServer server) {
@@ -458,11 +455,16 @@ class KafkaChannelProviderTest {
             "topic",
             "send",
             AsyncApiProtocol.MQTT,
-            false,
             Optional.empty(),
             ASYNC_API_BINDINGS);
     try (KafkaChannelProvider provider = new KafkaChannelProvider()) {
-      assertThatThrownBy(() -> provider.publish(info, Map.of(), Map.of()))
+      assertThat(provider.publish(info, Map.of(), Map.of()))
+          .failsWithin(Duration.ZERO)
+          .withThrowableThat()
+          .havingCause()
+          .isInstanceOf(IllegalArgumentException.class)
+          .withMessageContaining("mqtt");
+      assertThatThrownBy(() -> provider.subscribe(info, null))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("mqtt");
     }
@@ -490,10 +492,6 @@ class KafkaChannelProviderTest {
     Map<String, Object> config = new HashMap<>(properties);
     config.put("auto.offset.reset", "earliest");
     return new KafkaChannelProvider(config);
-  }
-
-  private CallAsyncAPISpec secureSpec(KafkaContainer container) throws IOException {
-    return spec(container, TEMPLATE.replace("protocol: kafka", "protocol: kafka-secure"));
   }
 
   private CallAsyncAPISpec spec(KafkaContainer container) throws IOException {

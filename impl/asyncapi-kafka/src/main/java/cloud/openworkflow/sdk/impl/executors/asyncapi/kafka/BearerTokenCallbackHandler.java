@@ -74,5 +74,10 @@ public class BearerTokenCallbackHandler implements AuthenticateCallbackHandler {
     public String principalName() {
       return "openworkflow";
     }
+
+    @Override
+    public String toString() {
+      return "WorkflowToken[value=***, startTimeMs=" + startTimeMs + "]";
+    }
   }
 }

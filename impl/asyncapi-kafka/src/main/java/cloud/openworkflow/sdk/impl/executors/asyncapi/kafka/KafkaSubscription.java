@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
@@ -35,6 +36,7 @@ class KafkaSubscription implements AsyncApiSubscriptionHandle, Runnable {
   private final Consumer<byte[], byte[]> consumer;
   private final String topic;
   private final AsyncApiMessageHandler handler;
+  private final AtomicBoolean started = new AtomicBoolean();
   private final CompletableFuture<Void> closing = new CompletableFuture<>();
   private final CompletableFuture<Void> closed = new CompletableFuture<>();
 
@@ -47,6 +49,12 @@ class KafkaSubscription implements AsyncApiSubscriptionHandle, Runnable {
 
   @Override
   public void run() {
+    if (started.compareAndSet(false, true)) {
+      consume();
+    }
+  }
+
+  private void consume() {
     try (consumer) {
       consumer.subscribe(List.of(topic));
       while (!closing.isDone()) {
@@ -58,7 +66,7 @@ class KafkaSubscription implements AsyncApiSubscriptionHandle, Runnable {
           commit(message);
         }
       }
-    } catch (Exception ex) {
+    } catch (Throwable ex) {
       closed.completeExceptionally(ex);
       return;
     }
@@ -68,6 +76,20 @@ class KafkaSubscription implements AsyncApiSubscriptionHandle, Runnable {
   @Override
   public void unsubscribe() {
     closing.complete(null);
+    // The executor may never run a queued subscription, so nobody else would close the consumer
+    if (started.compareAndSet(false, true)) {
+      closeConsumer();
+    }
+  }
+
+  private void closeConsumer() {
+    try {
+      consumer.close();
+    } catch (RuntimeException ex) {
+      closed.completeExceptionally(ex);
+      return;
+    }
+    closed.complete(null);
   }
 
   @Override

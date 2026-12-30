@@ -21,22 +21,35 @@ import java.util.List;
 import java.util.Map;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record UnifiedAsyncAPI(
+record UnifiedAsyncApi(
     String asyncapi,
     Map<String, Server> servers,
     Map<String, Channel> channels,
     Map<String, Operation> operations,
     Map<String, Object> components) {
 
+  UnifiedAsyncApi {
+    servers = ImmutableCopies.copyOrNull(servers);
+    channels = ImmutableCopies.copyOrNull(channels);
+    operations = ImmutableCopies.copyOrNull(operations);
+    components = ImmutableCopies.copyOrNull(components);
+  }
+
   @JsonIgnoreProperties(ignoreUnknown = true)
-  public record Server(
+  record Server(
       String url,
       String host,
       String pathname,
       String protocol,
       Map<String, ServerVariable> variables,
       Map<String, Object> bindings) {
-    public String effectiveUrl() {
+
+    Server {
+      variables = ImmutableCopies.copyOrNull(variables);
+      bindings = ImmutableCopies.copyOrNull(bindings);
+    }
+
+    String effectiveUrl() {
       if (host != null) {
         return host + (pathname != null ? pathname : "");
       }
@@ -45,38 +58,57 @@ public record UnifiedAsyncAPI(
   }
 
   @JsonIgnoreProperties(ignoreUnknown = true)
-  public record ServerVariable(
+  record ServerVariable(
       @JsonProperty("default") String defaultValue,
       @JsonProperty("enum") List<String> enumValues,
-      String description) {}
+      String description) {
+
+    ServerVariable {
+      enumValues = ImmutableCopies.copyOrNull(enumValues);
+    }
+  }
 
   @JsonIgnoreProperties(ignoreUnknown = true)
-  public record Channel(
+  record Channel(
       String address,
       Map<String, Object> messages,
       Map<String, Object> bindings,
       Operation publish,
-      Operation subscribe) {}
+      Operation subscribe) {
+
+    Channel {
+      messages = ImmutableCopies.copyOrNull(messages);
+      bindings = ImmutableCopies.copyOrNull(bindings);
+    }
+  }
 
   @JsonIgnoreProperties(ignoreUnknown = true)
-  public record Operation(
+  record Operation(
       String action,
       OperationChannel channel,
       Map<String, Object> bindings,
       List<Map<String, Object>> messages,
-      Map<String, Object> message) {}
+      Map<String, Object> message) {
+
+    Operation {
+      bindings = ImmutableCopies.copyOrNull(bindings);
+      messages = ImmutableCopies.copyOrNull(messages);
+      message = ImmutableCopies.copyOrNull(message);
+    }
+  }
 
   @JsonIgnoreProperties(ignoreUnknown = true)
-  public record OperationChannel(@JsonProperty("$ref") String ref) {
-    public String channelName() {
+  record OperationChannel(@JsonProperty("$ref") String ref) {
+    String channelName() {
       if (ref != null && ref.startsWith("#/channels/")) {
-        return ref.substring("#/channels/".length());
+        String substring = ref.substring("#/channels/".length());
+        return ComponentReferences.unescape(substring);
       }
       return ref;
     }
   }
 
-  public boolean isV3() {
+  boolean isV3() {
     return asyncapi != null && asyncapi.startsWith("3.");
   }
 }

@@ -38,8 +38,14 @@ channels:
               type: string
             message:
               type: string
+  room/events:
+    address: rooms.events.v1
 
 operations:
+  publishRoomEvent:
+    action: send
+    channel:
+      $ref: '#/channels/room~1events'
   greet:
     action: send
     channel:

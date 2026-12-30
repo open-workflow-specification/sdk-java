@@ -15,7 +15,7 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
-import cloud.openworkflow.sdk.api.types.AsyncApiMessageConsumptionPolicyAmount;
+import cloud.openworkflow.sdk.impl.AuthorizationDescriptor;
 import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
@@ -30,10 +30,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 class AsyncApiMessageCollector {
 
-  private final AsyncAPIExecutor.SubscribeConfig config;
+  private static final long CLOSE_TIMEOUT_SECONDS = 5;
+
+  private final AsyncApiSubscribeExecutor.SubscribeConfig config;
   private final WorkflowContext workflowContext;
   private final TaskContext taskContext;
   private final WorkflowModelFactory modelFactory;
@@ -42,10 +45,10 @@ class AsyncApiMessageCollector {
   private final CompletableFuture<WorkflowModel> result = new CompletableFuture<>();
   private final Object collectedLock = new Object();
   private boolean finished;
-  private CompletableFuture<Boolean> lastMessage = CompletableFuture.completedFuture(true);
+  private CompletableFuture<Boolean> queue = CompletableFuture.completedFuture(true);
 
   AsyncApiMessageCollector(
-      AsyncAPIExecutor.SubscribeConfig config,
+      AsyncApiSubscribeExecutor.SubscribeConfig config,
       WorkflowContext workflowContext,
       TaskContext taskContext) {
     this.config = config;
@@ -58,8 +61,11 @@ class AsyncApiMessageCollector {
 
   CompletableFuture<WorkflowModel> collect(
       AsyncApiChannelProvider provider, AsyncApiChannelInfo channelInfo, WorkflowModel input) {
+    config
+        .timeout()
+        .map(resolver -> resolver.apply(workflowContext, taskContext, input))
+        .ifPresent(this::finishAfter);
     AsyncApiSubscriptionHandle handle = provider.subscribe(channelInfo, this::onMessage);
-    result.whenComplete((__, ex) -> handle.unsubscribe());
     workflowContext.instance().addCancelable(result);
     handle
         .closed()
@@ -70,16 +76,24 @@ class AsyncApiMessageCollector {
             finishAfterPendingMessages();
           }
         });
-    config
-        .consumeTimeout()
-        .map(resolver -> resolver.apply(workflowContext, taskContext, input))
-        .ifPresent(this::finishAfter);
-    return result;
+    // The next task may subscribe to the same channel, so it must not start before this
+    // subscription is closed
+    return result
+        .handle((__, ex) -> close(handle))
+        .thenCompose(Function.identity())
+        .exceptionally(ex -> null)
+        .thenComposeAsync(__ -> result, executorService);
+  }
+
+  private static CompletableFuture<Void> close(AsyncApiSubscriptionHandle handle) {
+    handle.unsubscribe();
+    return handle.closed().copy().completeOnTimeout(null, CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
   }
 
   private synchronized CompletableFuture<Boolean> onMessage(AsyncApiInboundMessage message) {
-    CompletableFuture<Boolean> accepted = lastMessage.thenCompose(__ -> process(message));
-    lastMessage = accepted;
+    CompletableFuture<Boolean> accepted =
+        queue.thenComposeAsync(__ -> process(message), executorService);
+    queue = accepted;
     accepted.whenComplete((__, ex) -> {
       if (ex != null) {
         fail(ex);
@@ -89,7 +103,7 @@ class AsyncApiMessageCollector {
   }
 
   private synchronized void finishAfterPendingMessages() {
-    lastMessage.thenRun(this::finish);
+    queue.thenRun(this::finish);
   }
 
   private void finishAfter(Duration duration) {
@@ -105,49 +119,54 @@ class AsyncApiMessageCollector {
       return CompletableFuture.completedFuture(false);
     }
     WorkflowModel model = toWorkflowModel(message);
-    if (!config
-        .filterPredicate()
-        .map(f -> f.test(workflowContext, taskContext, model))
-        .orElse(true)) {
+    if (!config.filter().map(f -> f.test(workflowContext, taskContext, model)).orElse(true)) {
       return CompletableFuture.completedFuture(true);
     }
-    return iterate(model).thenApply(this::add);
+    TaskContext iteration = iterationContext();
+    return iterate(iteration, model).thenApply(item -> add(iteration, item));
   }
 
-  private CompletableFuture<WorkflowModel> iterate(WorkflowModel message) {
-    if (config.foreachExecutor() == null) {
-      return CompletableFuture.completedFuture(message);
+  // An iteration may still be running after the task is completed, so it must not alter its context
+  private TaskContext iterationContext() {
+    TaskContext iteration =
+        new TaskContext(
+            taskContext.input(),
+            taskContext.position(),
+            Optional.of(taskContext),
+            taskContext.taskName(),
+            taskContext.task());
+    AuthorizationDescriptor authorization = taskContext.authorization();
+    if (authorization != null) {
+      iteration.authorization(authorization.scheme(), authorization.parameter());
     }
-    taskContext.variables().put(config.foreachItem(), message);
-    taskContext.variables().put(config.foreachAt(), collected.size());
-    return TaskExecutorHelper.processTaskList(
-        config.foreachExecutor(), workflowContext, Optional.of(taskContext), message);
+    return iteration;
   }
 
-  private boolean add(WorkflowModel message) {
+  private CompletableFuture<WorkflowModel> iterate(TaskContext iteration, WorkflowModel message) {
+    ForeachConfig foreach = config.foreach();
+    return foreach
+        .executor()
+        .map(executor -> {
+          iteration.variables().put(foreach.item(), message);
+          iteration.variables().put(foreach.at(), collected.size());
+          return TaskExecutorHelper.processTaskList(
+              executor, workflowContext, Optional.of(iteration), message);
+        })
+        .orElseGet(() -> CompletableFuture.completedFuture(message));
+  }
+
+  private boolean add(TaskContext iteration, WorkflowModel message) {
     synchronized (collectedLock) {
       if (isFinished()) {
         return false;
       }
-      collected.add(config.itemProcessor().process(workflowContext, taskContext, message));
-      if (isPolicySatisfied()) {
+      // Exports to the workflow context, which must not happen once the task is completed
+      collected.add(config.foreach().itemProcessor().process(workflowContext, iteration, message));
+      if (config.policy().isSatisfied(workflowContext, iteration, collected)) {
         finish();
       }
       return true;
     }
-  }
-
-  private boolean isPolicySatisfied() {
-    AsyncApiMessageConsumptionPolicyAmount amount =
-        config.consumePolicy().getAsyncApiMessageConsumptionPolicyAmount();
-    if (amount != null) {
-      return collected.size() >= amount.getAmount();
-    }
-    return config
-        .whilePredicate()
-        .map(w -> !w.test(workflowContext, taskContext, collected))
-        .or(() -> config.untilPredicate().map(u -> u.test(workflowContext, taskContext, collected)))
-        .orElse(false);
   }
 
   private boolean isFinished() {

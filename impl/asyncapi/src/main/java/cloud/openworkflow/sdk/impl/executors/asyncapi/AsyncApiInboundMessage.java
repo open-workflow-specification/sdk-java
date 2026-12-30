@@ -19,12 +19,20 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
 
+/**
+ * A message received from a channel.
+ *
+ * @param payload the content of the message. {@code null} is replaced by an empty map
+ * @param headers the headers of the message, copied into an unmodifiable map. {@code null} is
+ *     replaced by an empty map
+ * @param correlationId the identifier that relates this message to others, if any
+ */
 public record AsyncApiInboundMessage(
     Object payload, Map<String, Object> headers, Optional<String> correlationId) {
 
   public AsyncApiInboundMessage {
     payload = payload != null ? payload : Collections.emptyMap();
-    headers = headers != null ? headers : Collections.emptyMap();
-    correlationId = correlationId != null ? correlationId : Optional.empty();
+    headers = ImmutableCopies.copyOrEmpty(headers);
+    correlationId = correlationId == null ? Optional.empty() : correlationId;
   }
 }

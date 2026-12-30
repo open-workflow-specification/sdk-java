@@ -8,7 +8,7 @@ do:
       call: asyncapi
       with:
         document:
-          endpoint: http://127.0.0.1:8889/asyncapi-v2.yaml
+          endpoint: http://spec-server/asyncapi-v2.yaml
         channel: greetings
         server:
           name: broker

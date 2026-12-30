@@ -15,6 +15,7 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +33,15 @@ class ComponentReferences {
   }
 
   @SuppressWarnings("unchecked")
-  Map<String, Object> resolve(Map<String, Object> node) {
-    return node == null ? Map.of() : (Map<String, Object>) resolve(node, 0);
+  Map<String, Object> resolve(Object node, String description) {
+    if (node == null) {
+      return Map.of();
+    }
+    if (resolve(node, 0) instanceof Map<?, ?> resolved) {
+      return (Map<String, Object>) resolved;
+    }
+    throw new IllegalArgumentException(
+        "Invalid AsyncAPI document: the %s must be an object".formatted(description));
   }
 
   /** Follows the reference of the node itself, leaving untouched the ones in its content. */
@@ -58,7 +66,7 @@ class ComponentReferences {
         : null;
   }
 
-  private static String unescape(String segment) {
+  public static String unescape(String segment) {
     return segment.replace("~1", "/").replace("~0", "~");
   }
 
@@ -81,7 +89,7 @@ class ComponentReferences {
     }
     Map<Object, Object> resolved = new LinkedHashMap<>();
     map.forEach((key, value) -> resolved.put(key, resolve(value, depth + 1)));
-    return resolved;
+    return Collections.unmodifiableMap(resolved);
   }
 
   private Object find(String ref) {

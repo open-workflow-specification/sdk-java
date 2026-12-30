@@ -1,0 +1,30 @@
+document:
+  dsl: '1.0.3'
+  namespace: test
+  name: asyncapi-subscribe-foreach-concurrent
+  version: '0.1.0'
+do:
+  - callAsyncApi:
+      call: asyncapi
+      with:
+        document:
+          endpoint: http://spec-server/asyncapi.yaml
+        operation: chatInbox
+        server:
+          name: greetingsServer
+        subscription:
+          consume:
+            amount: 200
+          foreach:
+            item: msg
+            at: position
+            do:
+              - transform:
+                  set:
+                    content: '${ $msg.payload.message }'
+                    position: '${ $position }'
+            export:
+              as: '${ {seen: ((.seen // []) + [$output.position])} }'
+  - summarize:
+      set:
+        seen: '${ $context.seen }'

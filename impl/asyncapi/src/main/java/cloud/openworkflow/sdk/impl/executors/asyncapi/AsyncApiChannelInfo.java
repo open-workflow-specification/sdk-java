@@ -23,11 +23,15 @@ import java.util.Optional;
 /**
  * Resolved information needed to reach a channel.
  *
+ * @param serverUri the URI of the server, with its variables already replaced. If the document does
+ *     not define a scheme, the protocol is used
+ * @param channel the address of the channel, or its name if the document does not define an address
+ * @param operation the name of the operation, or the name of the channel if the call does not
+ *     define an operation
  * @param protocol the protocol of the server
- * @param secure whether the document defines the secure variant of the protocol, like {@code
- *     kafka-secure} or {@code mqtts}
  * @param authorization credentials for the server, if any. For the {@code Basic} scheme the
- *     parameter is the Base64 encoding of {@code user:password}; for {@code Bearer} it is the token
+ *     parameter is the Base64 encoding of {@code user:password}; for {@code Bearer}, also used by
+ *     OAuth2, it is the token
  * @param bindings protocol specific information defined in the document
  */
 public record AsyncApiChannelInfo(
@@ -35,6 +39,5 @@ public record AsyncApiChannelInfo(
     String channel,
     String operation,
     AsyncApiProtocol protocol,
-    boolean secure,
     Optional<AuthorizationDescriptor> authorization,
     AsyncApiBindings bindings) {}

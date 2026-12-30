@@ -17,12 +17,19 @@ package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
 import java.util.concurrent.CompletableFuture;
 
-/** Receives the messages delivered by an {@link AsyncApiChannelProvider}. */
+/**
+ * Receives the messages delivered by an {@link AsyncApiChannelProvider}.
+ *
+ * <p>The handler passed to {@link AsyncApiChannelProvider#subscribe} is thread-safe: it can be
+ * called concurrently, and without waiting for the previous messages to be processed. Messages of a
+ * subscription are still processed one at a time, in the order the calls are received. Hence, a
+ * provider that has to preserve the order of the channel must not call it concurrently.
+ */
 @FunctionalInterface
 public interface AsyncApiMessageHandler {
 
   /**
-   * Handles a message. Messages are processed in the order they are delivered.
+   * Handles a message.
    *
    * @param message the message received from the channel
    * @return a future completed once the message is processed: {@code true} if it was consumed

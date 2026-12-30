@@ -20,6 +20,7 @@ import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProvider;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiMessageHandler;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiSubscriptionHandle;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -34,29 +35,39 @@ import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 
 /**
- * {@link AsyncApiChannelProvider} for the {@code kafka} and {@code kafka-secure} protocols. The
- * channel address is used as topic name, unless the Kafka channel binding defines another one, and
- * payloads are exchanged as JSON.
+ * {@link AsyncApiChannelProvider} for the {@code kafka} protocol. The channel address is used as
+ * topic name, unless the Kafka channel binding defines another one, and payloads are exchanged as
+ * JSON.
+ *
+ * <p>Connections are not encrypted by default. To use TLS, set {@code security.protocol} to {@code
+ * SSL}, or to {@code SASL_SSL} if the call has authentication.
  *
  * <p>By default a subscription only receives messages published after it is established. Set {@code
  * group.id} to resume from the last message consumed by that group. Offsets are committed once the
- * message has been processed, so delivery is at least once. If not configured, {@code group.id} and
- * {@code client.id} are taken from the Kafka operation binding when it allows a single value.
+ * message has been processed, so delivery is at least once. If not configured, the {@code group.id}
+ * and {@code client.id} of consumers are taken from the Kafka operation binding when it allows a
+ * single value. The binding does not affect producers.
  *
- * <p>The provider keeps connections open and must be closed by whoever creates it, after closing
- * the workflow application.
+ * <p>The next poll waits until the messages already received are processed, including their {@code
+ * foreach} tasks. If that takes longer than {@code max.poll.interval.ms}, 5 minutes by default,
+ * Kafka removes the consumer from the group, the commit fails and so does the task, and the message
+ * is delivered again to the group. The interval covers all the messages returned by a poll, so for
+ * slow iterations increase it or reduce {@code max.poll.records}.
+ *
+ * <p>This class is thread-safe. The provider keeps connections open and must be closed by whoever
+ * creates it, after closing the workflow application.
  */
-public class KafkaChannelProvider implements AsyncApiChannelProvider {
+public final class KafkaChannelProvider implements AsyncApiChannelProvider {
 
   private static final long CLOSE_TIMEOUT_SECONDS = 5;
 
   private final Map<String, Object> clientProperties;
   private final KafkaClientFactory clientFactory;
-  private final Map<Map<String, Object>, Producer<byte[], byte[]>> producers =
-      new ConcurrentHashMap<>();
+  private final KafkaProducerCache producers = new KafkaProducerCache();
   private final Set<KafkaSubscription> subscriptions = ConcurrentHashMap.newKeySet();
   private final ExecutorService executor;
   private final boolean ownsExecutor;
+  private boolean closed;
 
   public KafkaChannelProvider() {
     this(Map.of());
@@ -84,7 +95,7 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider {
     return new Builder();
   }
 
-  public static class Builder {
+  public static final class Builder {
     private Map<String, Object> clientProperties = Map.of();
     private KafkaClientFactory clientFactory = new KafkaClientFactory() {};
     private ExecutorService executor;
@@ -136,9 +147,22 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider {
   @Override
   public CompletableFuture<Void> publish(
       AsyncApiChannelInfo info, Map<String, Object> payload, Map<String, Object> headers) {
+    try {
+      return publishAsync(info, payload, headers);
+    } catch (RuntimeException ex) {
+      return CompletableFuture.failedFuture(ex);
+    }
+  }
+
+  private CompletableFuture<Void> publishAsync(
+      AsyncApiChannelInfo info, Map<String, Object> payload, Map<String, Object> headers) {
+    checkOpen();
     ProducerRecord<byte[], byte[]> message =
         KafkaMessages.toRecord(
-            KafkaBindings.topic(info), KafkaBindings.messageKey(info), payload, headers);
+            KafkaBindings.topic(info),
+            KafkaBindings.messageKey(info).orElse(null),
+            payload,
+            headers);
     Map<String, Object> config = KafkaClientConfig.producer(info, clientProperties);
     // Sending blocks while the topic metadata is being fetched
     return CompletableFuture.runAsync(
@@ -149,7 +173,8 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider {
               send(producer, message);
             }
           } else {
-            send(producers.computeIfAbsent(config, c -> clientFactory.producer(info, c)), message);
+            producers.use(
+                config, c -> clientFactory.producer(info, c), producer -> send(producer, message));
           }
         },
         executor);
@@ -157,18 +182,18 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider {
 
   @Override
   public AsyncApiSubscriptionHandle subscribe(
-      AsyncApiChannelInfo info, AsyncApiMessageHandler messageHandler) {
+      AsyncApiChannelInfo info, AsyncApiMessageHandler handler) {
+    checkOpen();
     Consumer<byte[], byte[]> consumer =
         clientFactory.consumer(info, KafkaClientConfig.consumer(info, clientProperties));
     KafkaSubscription subscription =
-        new KafkaSubscription(consumer, KafkaBindings.topic(info), messageHandler);
-    subscriptions.add(subscription);
+        new KafkaSubscription(consumer, KafkaBindings.topic(info), handler);
     subscription.closed().whenComplete((__, ex) -> subscriptions.remove(subscription));
     try {
+      register(subscription);
       executor.execute(subscription);
-    } catch (RejectedExecutionException ex) {
-      subscriptions.remove(subscription);
-      consumer.close();
+    } catch (IllegalStateException | RejectedExecutionException ex) {
+      subscription.unsubscribe();
       throw ex;
     }
     return subscription;
@@ -176,11 +201,11 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider {
 
   @Override
   public void close() {
+    markClosed();
+    List<KafkaSubscription> active = List.copyOf(subscriptions);
+    active.forEach(KafkaSubscription::unsubscribe);
     CompletableFuture<?>[] closing =
-        subscriptions.stream()
-            .peek(KafkaSubscription::unsubscribe)
-            .map(KafkaSubscription::closed)
-            .toArray(CompletableFuture[]::new);
+        active.stream().map(KafkaSubscription::closed).toArray(CompletableFuture[]::new);
     CompletableFuture.allOf(closing)
         .exceptionally(ex -> null)
         .completeOnTimeout(null, CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -188,8 +213,24 @@ public class KafkaChannelProvider implements AsyncApiChannelProvider {
     if (ownsExecutor) {
       executor.shutdown();
     }
-    producers.values().forEach(Producer::close);
-    producers.clear();
+    producers.close();
+  }
+
+  // Subscriptions are registered under the same lock that marks the provider as closed, so close()
+  // never misses any of them
+  private synchronized void register(KafkaSubscription subscription) {
+    checkOpen();
+    subscriptions.add(subscription);
+  }
+
+  private synchronized void markClosed() {
+    closed = true;
+  }
+
+  private synchronized void checkOpen() {
+    if (closed) {
+      throw new IllegalStateException("The Kafka channel provider is closed");
+    }
   }
 
   private static void send(

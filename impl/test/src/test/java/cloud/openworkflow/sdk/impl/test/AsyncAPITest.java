@@ -15,7 +15,7 @@
  */
 package cloud.openworkflow.sdk.impl.test;
 
-import static cloud.openworkflow.sdk.api.WorkflowReader.readWorkflowFromClasspath;
+import static cloud.openworkflow.sdk.api.WorkflowReader.readWorkflowFromString;
 import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.asyncapi;
 import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.basic;
 import static cloud.openworkflow.sdk.fluent.spec.dsl.DSL.bearer;
@@ -25,11 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import cloud.openworkflow.sdk.api.WorkflowFormat;
 import cloud.openworkflow.sdk.api.types.AsyncApiArguments.AsyncApiProtocol;
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.fluent.spec.WorkflowBuilder;
 import cloud.openworkflow.sdk.fluent.spec.dsl.CallAsyncAPISpec;
 import cloud.openworkflow.sdk.impl.AuthorizationDescriptor;
+import cloud.openworkflow.sdk.impl.TaskContextData;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowException;
 import cloud.openworkflow.sdk.impl.WorkflowInstance;
@@ -43,6 +45,8 @@ import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiSubscriptionHandle
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -57,13 +61,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import okio.Buffer;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,25 +78,13 @@ public class AsyncAPITest {
   private static WorkflowApplication app;
   private static InMemoryAsyncApiChannelProvider channelProvider;
 
-  private MockWebServer specServer;
+  // Replaced by the address of the test server, which uses a random port
+  private static final String SPEC_SERVER = "http://spec-server/";
+
+  private static MockWebServer specServer;
 
   @BeforeAll
-  static void init() {
-    channelProvider = new InMemoryAsyncApiChannelProvider();
-    app =
-        WorkflowApplication.builder()
-            .withAdditionalObject(
-                AsyncApiChannelProvider.ASYNC_API_CHANNEL_PROVIDER, (w, t) -> channelProvider)
-            .build();
-  }
-
-  @AfterAll
-  static void cleanup() {
-    app.close();
-  }
-
-  @BeforeEach
-  void setUp() throws IOException {
+  static void init() throws IOException {
     specServer = new MockWebServer();
     specServer.setDispatcher(
         new Dispatcher() {
@@ -104,27 +97,52 @@ public class AsyncAPITest {
                 : response.setBody(new Buffer().write(readSpec(request.getPath())));
           }
         });
-    specServer.start(8889);
+    specServer.start();
+    channelProvider = new InMemoryAsyncApiChannelProvider();
+    app =
+        WorkflowApplication.builder()
+            .withAdditionalObject(
+                AsyncApiChannelProvider.ASYNC_API_CHANNEL_PROVIDER, (w, t) -> channelProvider)
+            .build();
+  }
+
+  @AfterAll
+  static void cleanup() throws IOException {
+    app.close();
+    specServer.shutdown();
+  }
+
+  @BeforeEach
+  void setUp() {
     channelProvider.reset();
   }
 
   private static byte[] readSpec(String path) {
-    try (InputStream is = AsyncAPITest.class.getResourceAsStream("/schema/asyncapi" + path)) {
+    return readResource("/schema/asyncapi" + path);
+  }
+
+  private static byte[] readResource(String path) {
+    try (InputStream is = AsyncAPITest.class.getResourceAsStream(path)) {
       return is.readAllBytes();
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
   }
 
-  @AfterEach
-  void tearDown() throws IOException {
-    specServer.shutdown();
+  private static Workflow readSample(String name) throws IOException {
+    String content =
+        new String(
+            readResource("/workflows-samples/asyncapi/" + name + ".yaml"), StandardCharsets.UTF_8);
+    return readWorkflowFromString(content.replace(SPEC_SERVER, specUrl("")), WorkflowFormat.YAML);
+  }
+
+  private static String specUrl(String document) {
+    return specServer.url("/" + document).toString();
   }
 
   @Test
   void testPublishWithPayloadAndHeaders() throws Exception {
-    Workflow workflow =
-        readWorkflowFromClasspath("workflows-samples/asyncapi/asyncapi-publish.yaml");
+    Workflow workflow = readSample("asyncapi-publish");
 
     app.workflowDefinition(workflow).instance(Map.of("greeting", "Hello, World!")).start().get();
 
@@ -141,8 +159,7 @@ public class AsyncAPITest {
 
   @Test
   void testSubscribeWithAmountPolicy() throws Exception {
-    Workflow workflow =
-        readWorkflowFromClasspath("workflows-samples/asyncapi/asyncapi-subscribe-amount.yaml");
+    Workflow workflow = readSample("asyncapi-subscribe-amount");
 
     channelProvider.preloadMessages(
         "chat/inbox",
@@ -173,20 +190,19 @@ public class AsyncAPITest {
 
   @Test
   void testPublishWithLiteralPayload() throws Exception {
-    Workflow workflow =
-        readWorkflowFromClasspath("workflows-samples/asyncapi/asyncapi-publish.yaml");
+    Map<String, Object> payload = Map.of("greeting", "Bonjour!", "count", 2);
 
-    app.workflowDefinition(workflow).instance(Map.of("greeting", "Bonjour!")).start().get();
+    run(spec().operation("greet").message(payload), Map.of("greeting", "ignored"));
 
     assertThat(channelProvider.published()).hasSize(1);
-    assertThat(channelProvider.published().get(0).payload()).containsEntry("greeting", "Bonjour!");
+    assertThat(channelProvider.published().get(0).payload())
+        .containsExactlyInAnyOrderEntriesOf(payload);
   }
 
   @SuppressWarnings("unchecked")
   @Test
   void testSubscribeWithFilter() throws Exception {
-    Workflow workflow =
-        readWorkflowFromClasspath("workflows-samples/asyncapi/asyncapi-subscribe-filter.yaml");
+    Workflow workflow = readSample("asyncapi-subscribe-filter");
 
     channelProvider.preloadMessages(
         "chat/inbox",
@@ -212,8 +228,7 @@ public class AsyncAPITest {
 
   @Test
   void testSubscribeWithForeach() throws Exception {
-    Workflow workflow =
-        readWorkflowFromClasspath("workflows-samples/asyncapi/asyncapi-subscribe-foreach.yaml");
+    Workflow workflow = readSample("asyncapi-subscribe-foreach");
 
     channelProvider.preloadMessages(
         "chat/inbox",
@@ -233,8 +248,7 @@ public class AsyncAPITest {
   @SuppressWarnings("unchecked")
   @Test
   void testSubscribeWithUntilPolicy() throws Exception {
-    Workflow workflow =
-        readWorkflowFromClasspath("workflows-samples/asyncapi/asyncapi-subscribe-until.yaml");
+    Workflow workflow = readSample("asyncapi-subscribe-until");
 
     channelProvider.preloadMessages(
         "chat/inbox",
@@ -332,6 +346,142 @@ public class AsyncAPITest {
   }
 
   @Test
+  void testLateIterationDoesNotAlterCompletedTask() throws Exception {
+    AtomicReference<TaskContextData> task = new AtomicReference<>();
+    channelProvider.preloadMessages("chat/inbox", List.of(message("Late")));
+
+    try (WorkflowApplication lateApp =
+        WorkflowApplication.builder()
+            .withAdditionalObject(
+                AsyncApiChannelProvider.ASYNC_API_CHANNEL_PROVIDER,
+                (w, t) -> {
+                  task.set(t);
+                  return channelProvider;
+                })
+            .build()) {
+      WorkflowModel result =
+          lateApp
+              .workflowDefinition(readSample("asyncapi-subscribe-foreach-late"))
+              .instance()
+              .start()
+              .get(10, TimeUnit.SECONDS);
+
+      assertThat(result.asMap().orElseThrow()).containsEntry("seen", "nothing");
+      assertThat(task.get().output().asCollection()).isEmpty();
+    }
+  }
+
+  @Test
+  void testMessagesDeliveredConcurrentlyAreProcessedOneAtATime() throws Exception {
+    int amount = 200;
+    InMemoryAsyncApiChannelProvider concurrent =
+        new InMemoryAsyncApiChannelProvider() {
+          @Override
+          public AsyncApiSubscriptionHandle subscribe(
+              AsyncApiChannelInfo info, AsyncApiMessageHandler handler) {
+            for (int thread = 0; thread < 8; thread++) {
+              Thread.ofPlatform()
+                  .daemon()
+                  .start(() -> {
+                    for (int i = 0; i < amount / 8; i++) {
+                      handler.handle(message("Hello"));
+                    }
+                  });
+            }
+            return super.subscribe(info, handler);
+          }
+        };
+    Workflow workflow = readSample("asyncapi-subscribe-foreach-concurrent");
+
+    try (WorkflowApplication concurrentApp = application(concurrent)) {
+      WorkflowModel result =
+          concurrentApp.workflowDefinition(workflow).instance().start().get(20, TimeUnit.SECONDS);
+
+      assertThat(result.asMap().orElseThrow())
+          .containsEntry("seen", IntStream.range(0, amount).boxed().toList());
+    }
+  }
+
+  @Test
+  void testNextTaskStartsAfterSubscriptionIsClosed() throws Exception {
+    List<Boolean> previousClosed = new CopyOnWriteArrayList<>();
+    InMemoryAsyncApiChannelProvider slowToClose =
+        new InMemoryAsyncApiChannelProvider() {
+          private volatile CompletableFuture<Void> previous;
+
+          @Override
+          public AsyncApiSubscriptionHandle subscribe(
+              AsyncApiChannelInfo info, AsyncApiMessageHandler handler) {
+            if (previous != null) {
+              previousClosed.add(previous.isDone());
+            }
+            preloadMessages("chat/inbox", List.of(message("Hello")));
+            super.subscribe(info, handler);
+            CompletableFuture<Void> closed = new CompletableFuture<>();
+            previous = closed;
+            return new AsyncApiSubscriptionHandle() {
+              @Override
+              public void unsubscribe() {
+                closed.completeOnTimeout(null, 300, TimeUnit.MILLISECONDS);
+              }
+
+              @Override
+              public CompletableFuture<Void> closed() {
+                return closed;
+              }
+            };
+          }
+        };
+    Workflow workflow =
+        WorkflowBuilder.workflow("asyncapi-" + UUID.randomUUID(), "test", "0.1.0")
+            .tasks(
+                call("first", spec().operation("chatInbox").consumeAmount(1)),
+                call("second", spec().operation("chatInbox").consumeAmount(1)))
+            .build();
+
+    try (WorkflowApplication slowApp = application(slowToClose)) {
+      WorkflowModel result =
+          slowApp.workflowDefinition(workflow).instance(Map.of()).start().get(10, TimeUnit.SECONDS);
+
+      assertThat(result.asCollection()).hasSize(1);
+    }
+    assertThat(previousClosed).containsExactly(true);
+  }
+
+  @Test
+  void testInvalidConsumeForDoesNotSubscribe() {
+    CallAsyncAPISpec invalid = spec().operation("chatInbox").consumeFor("${ \"abc\" }");
+
+    assertThatThrownBy(() -> run(invalid, Map.of()))
+        .hasRootCauseInstanceOf(DateTimeParseException.class);
+    assertThat(channelProvider.lastSubscription()).isNull();
+  }
+
+  @Test
+  void testMessageWithoutHeadersNorCorrelationIdIsConsumed() throws Exception {
+    channelProvider.preloadMessages(
+        "chat/inbox", List.of(new AsyncApiInboundMessage(Map.of("message", "Hello"), null, null)));
+
+    WorkflowModel result = run(spec().operation("chatInbox").consumeAmount(1), Map.of());
+
+    assertThat(result.asCollection())
+        .singleElement()
+        .satisfies(message ->
+            assertThat(message.asMap().orElseThrow())
+                .containsEntry("headers", Map.of())
+                .doesNotContainKey("correlationId"));
+  }
+
+  @Test
+  void testCredentialsAreNotPrinted() throws Exception {
+    run(publish().authentication(bearer("my-secret-token")), Map.of());
+
+    AsyncApiChannelInfo info = channelProvider.published().get(0).info();
+    assertThat(info.authorization().orElseThrow().parameter()).isEqualTo("my-secret-token");
+    assertThat(info.toString()).contains("Bearer").doesNotContain("my-secret-token");
+  }
+
+  @Test
   void testPublishWithBasicAuthentication() throws Exception {
     run(publish().authentication(basic("alice", "s3cret")), Map.of());
 
@@ -384,8 +534,58 @@ public class AsyncAPITest {
         .contains(new AuthorizationDescriptor("Bearer", "my-token"));
   }
 
+  @Test
+  void testChannelReferenceIsUnescaped() throws Exception {
+    run(spec().operation("publishRoomEvent").message(Map.of("event", "joined")), Map.of());
+
+    assertThat(channelProvider.published().get(0).info().channel()).isEqualTo("rooms.events.v1");
+  }
+
+  @Test
+  void testUnknownV3ChannelFails() {
+    CallAsyncAPISpec publish = spec().channel("missing").message(Map.of("event", "joined"));
+
+    assertThatThrownBy(() -> run(publish, Map.of()))
+        .hasRootCauseInstanceOf(IllegalArgumentException.class)
+        .hasRootCauseMessage(
+            "Channel 'missing' not found in AsyncAPI document."
+                + " Available: [greetings, chatInbox, room/events]");
+  }
+
+  @Test
+  void testUnknownOperationFails() {
+    assertThatThrownBy(
+            () -> run(spec().operation("missing").message(Map.of("greeting", "hello")), Map.of()))
+        .hasRootCauseMessage(
+            "Operation 'missing' not found in AsyncAPI document."
+                + " Available: [publishRoomEvent, greet, chatInbox]");
+  }
+
+  @Test
+  void testMissingProviderFails() {
+    try (WorkflowApplication noProvider = WorkflowApplication.builder().build()) {
+      assertThatThrownBy(() -> run(noProvider, publish(), Map.of()))
+          .hasStackTraceContaining(
+              "withAdditionalObject(\"asyncApiChannelProvider\", (workflow, task) -> provider)");
+    }
+  }
+
+  @Test
+  void testCallWithoutMessageNorSubscriptionIsRejected() {
+    CallAsyncAPISpec neither = spec().operation("greet");
+
+    assertThatThrownBy(() -> run(neither, Map.of())).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void testCallWithMessageAndSubscriptionIsRejected() {
+    CallAsyncAPISpec both = publish().consumeAmount(1);
+
+    assertThatThrownBy(() -> run(both, Map.of())).isInstanceOf(IllegalArgumentException.class);
+  }
+
   private static CallAsyncAPISpec spec() {
-    return asyncapi().document("http://127.0.0.1:8889/asyncapi.yaml").server("greetingsServer");
+    return asyncapi().document(specUrl("asyncapi.yaml")).server("greetingsServer");
   }
 
   private static CallAsyncAPISpec publish() {
@@ -453,9 +653,32 @@ public class AsyncAPITest {
 
   private static CallAsyncAPISpec publishV2() {
     return asyncapi()
-        .document("http://127.0.0.1:8889/asyncapi-v2.yaml")
+        .document(specUrl("asyncapi-v2.yaml"))
         .channel("greetings")
         .message(Map.of("greeting", "hello"));
+  }
+
+  @Test
+  void testServerIsSelectedByProtocolIgnoringCase() throws Exception {
+    run(
+        asyncapi()
+            .document(specUrl("asyncapi-uppercase-protocol.yaml"))
+            .channel("greetings")
+            .protocol(AsyncApiProtocol.KAFKA)
+            .message(Map.of("greeting", "hello")),
+        Map.of());
+
+    AsyncApiChannelInfo info = channelProvider.published().get(0).info();
+    assertThat(info.protocol()).isEqualTo(AsyncApiProtocol.KAFKA);
+    assertThat(info.serverUri()).hasToString("kafka://kafka.example.com:9092");
+  }
+
+  @Test
+  void testNullServerVariableFallsBackToTheDefault() throws Exception {
+    run(publishV2().server("broker", Collections.singletonMap("environment", null)), Map.of());
+
+    assertThat(channelProvider.published().get(0).info().serverUri())
+        .hasToString("mqtt://dev.example.com:1883");
   }
 
   @Test
@@ -478,22 +701,19 @@ public class AsyncAPITest {
   void testV3MessageBindingsAreLimitedToTheOperation() throws Exception {
     run(
         asyncapi()
-            .document("http://127.0.0.1:8889/asyncapi-bindings.yaml")
+            .document(specUrl("asyncapi-bindings.yaml"))
             .operation("greet")
             .message(Map.of("greeting", "hello")),
         Map.of());
 
     AsyncApiChannelInfo info = channelProvider.published().get(0).info();
     assertThat(info.protocol()).isEqualTo(AsyncApiProtocol.WS);
-    assertThat(info.secure()).isTrue();
     assertThat(info.bindings().messages())
         .containsOnly(Map.entry("greeting", Map.of("custom", Map.of("priority", 1))));
   }
 
   private static WorkflowInstance instance(String name) throws IOException {
-    return app.workflowDefinition(
-            readWorkflowFromClasspath("workflows-samples/asyncapi/" + name + ".yaml"))
-        .instance();
+    return app.workflowDefinition(readSample(name)).instance();
   }
 
   private static CompletableFuture<WorkflowModel> start(String name) throws IOException {
@@ -536,11 +756,11 @@ public class AsyncAPITest {
 
     @Override
     public AsyncApiSubscriptionHandle subscribe(
-        AsyncApiChannelInfo info, AsyncApiMessageHandler messageHandler) {
+        AsyncApiChannelInfo info, AsyncApiMessageHandler handler) {
       CompletableFuture<Void> closed = new CompletableFuture<>();
       List<AsyncApiInboundMessage> messages = preloaded.remove(info.channel());
       if (messages != null) {
-        messages.forEach(messageHandler::handle);
+        messages.forEach(handler::handle);
       }
       lastSubscribed = info;
       lastSubscription = closed;

@@ -15,13 +15,25 @@
  */
 package cloud.openworkflow.sdk.impl.executors.asyncapi;
 
-import cloud.openworkflow.sdk.api.WorkflowFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-public class AsyncAPIReader {
+class ImmutableCopies {
 
-  private AsyncAPIReader() {}
+  private ImmutableCopies() {}
 
-  public static UnifiedAsyncAPI read(String name, byte[] content) {
-    return WorkflowFormat.fromFileName(name).mapper().readValue(content, UnifiedAsyncAPI.class);
+  static <K, V> Map<K, V> copyOrNull(Map<K, V> map) {
+    return map != null ? Collections.unmodifiableMap(new LinkedHashMap<>(map)) : null;
+  }
+
+  static <T> List<T> copyOrNull(List<T> list) {
+    return list != null ? Collections.unmodifiableList(new ArrayList<>(list)) : null;
+  }
+
+  static <K, V> Map<K, V> copyOrEmpty(Map<K, V> map) {
+    return map != null ? copyOrNull(map) : Map.of();
   }
 }

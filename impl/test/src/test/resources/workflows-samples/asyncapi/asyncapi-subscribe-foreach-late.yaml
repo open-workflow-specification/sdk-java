@@ -1,0 +1,36 @@
+document:
+  dsl: '1.0.3'
+  namespace: test
+  name: asyncapi-subscribe-foreach-late
+  version: '0.1.0'
+do:
+  - callAsyncApi:
+      call: asyncapi
+      with:
+        document:
+          endpoint: http://spec-server/asyncapi.yaml
+        operation: chatInbox
+        server:
+          name: greetingsServer
+        subscription:
+          consume:
+            amount: 5
+            for:
+              milliseconds: 200
+          foreach:
+            item: msg
+            do:
+              - slow:
+                  wait:
+                    milliseconds: 700
+              - transform:
+                  set:
+                    content: '${ $msg.payload.message }'
+            export:
+              as: '${ {seen: $output.content} }'
+  - waitForIteration:
+      wait:
+        milliseconds: 1200
+  - summarize:
+      set:
+        seen: '${ $context.seen // "nothing" }'

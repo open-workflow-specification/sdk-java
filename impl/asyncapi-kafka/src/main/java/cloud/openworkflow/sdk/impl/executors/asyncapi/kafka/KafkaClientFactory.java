@@ -23,11 +23,13 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 
 /**
- * Creates the Kafka clients used by {@link KafkaChannelProvider}, which owns and closes them. Hence
- * clients shared with other components must not be returned.
+ * Creates the Kafka clients used by {@link KafkaChannelProvider}, which owns and closes them.
+ * Hence, clients shared with other components must not be returned.
  *
  * <p>The received configuration is complete, including servers, credentials and serializers. It is
  * immutable, copy it to change any property.
+ *
+ * <p>Implementations must be thread-safe, since clients can be requested from different threads.
  */
 public interface KafkaClientFactory {
 

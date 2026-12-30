@@ -32,18 +32,18 @@ class AsyncApiBindingsReader {
   }
 
   AsyncApiBindings read(
-      UnifiedAsyncAPI.Server server,
-      UnifiedAsyncAPI.Channel channel,
-      UnifiedAsyncAPI.Operation operation) {
+      UnifiedAsyncApi.Server server,
+      UnifiedAsyncApi.Channel channel,
+      UnifiedAsyncApi.Operation operation) {
     return new AsyncApiBindings(
-        references.resolve(server.bindings()),
-        references.resolve(channel != null ? channel.bindings() : null),
-        references.resolve(operation != null ? operation.bindings() : null),
+        references.resolve(server.bindings(), "server bindings"),
+        references.resolve(channel != null ? channel.bindings() : null, "channel bindings"),
+        references.resolve(operation != null ? operation.bindings() : null, "operation bindings"),
         messages(channel, operation));
   }
 
   private Map<String, Map<String, Object>> messages(
-      UnifiedAsyncAPI.Channel channel, UnifiedAsyncAPI.Operation operation) {
+      UnifiedAsyncApi.Channel channel, UnifiedAsyncApi.Operation operation) {
     Map<String, Map<String, Object>> result = new LinkedHashMap<>();
     if (operation != null && operation.message() != null) {
       addV2Messages(result, operation.message());
@@ -70,13 +70,13 @@ class AsyncApiBindingsReader {
     }
   }
 
-  @SuppressWarnings("unchecked")
   private void add(
       Map<String, Map<String, Object>> result, String name, Map<String, Object> message) {
-    result.put(name, references.resolve((Map<String, Object>) message.get(BINDINGS)));
+    result.put(
+        name, references.resolve(message.get(BINDINGS), "bindings of message '" + name + "'"));
   }
 
-  private static boolean isSupported(UnifiedAsyncAPI.Operation operation, String messageName) {
+  private static boolean isSupported(UnifiedAsyncApi.Operation operation, String messageName) {
     return operation == null
         || operation.messages() == null
         || operation.messages().stream()

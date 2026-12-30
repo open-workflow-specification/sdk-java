@@ -115,7 +115,9 @@ There are also companion modules/docs for:
 
 ### AsyncAPI channel providers
 
-AsyncAPI calls delegate the communication with the broker to an `AsyncApiChannelProvider`. The Kafka one supports the `kafka` and `kafka-secure` protocols, with basic (SASL/PLAIN) and bearer or OAuth2 (SASL/OAUTHBEARER) authentication. It is registered in the application and must be closed by the caller:
+AsyncAPI calls delegate the communication with the broker to an `AsyncApiChannelProvider`. 
+The Kafka one supports the `kafka` protocol, with basic (SASL/PLAIN) and bearer or OAuth2 (SASL/OAUTHBEARER) authentication. 
+It is registered in the application and must be closed by the caller:
 
 ```java
 try (KafkaChannelProvider kafka = new KafkaChannelProvider(Map.of("group.id", "my-group"));
@@ -144,11 +146,13 @@ KafkaChannelProvider.builder()
     .build();
 ```
 
-The client properties accept any Kafka client property. If they are not configured, `group.id` and `client.id` are taken from the [Kafka operation binding](https://github.com/asyncapi/bindings/blob/master/kafka/README.md#operation) of the AsyncAPI document, as long as it allows a single value. The `topic` of the channel binding is also honored, as well as the `key` of the message binding when the operation has a single message.
+The client properties accept any Kafka client property. Connections are not encrypted by default: to use TLS, set `security.protocol` to `SSL`, or to `SASL_SSL` if the call has authentication. If they are not configured, the `group.id` and `client.id` of consumers are taken from the [Kafka operation binding](https://github.com/asyncapi/bindings/blob/master/kafka/README.md#operation) of the AsyncAPI document, as long as it allows a single value; the binding does not affect producers. The `topic` of the channel binding is also honored, as well as the `key` of the message binding when the operation has a single message.
 
 Providers for other protocols can read the server, channel, operation and message bindings of the document from `AsyncApiChannelInfo.bindings()`.
 
 Without `group.id`, a subscription only receives messages published after it is established. With it, the subscription resumes after the last message processed by the group, with at-least-once delivery.
+
+The next poll waits until the messages already received are processed, including their `foreach` tasks. If that takes longer than `max.poll.interval.ms` (5 minutes by default), Kafka removes the consumer from the group: the commit and the task fail, and the message is delivered again to the group. The interval covers all the messages returned by a poll, so for slow iterations increase it or reduce `max.poll.records` in the client properties.
 
 ### Http dependencies
 
