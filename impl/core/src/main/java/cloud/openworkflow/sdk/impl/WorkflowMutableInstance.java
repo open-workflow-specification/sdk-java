@@ -116,19 +116,23 @@ public class WorkflowMutableInstance implements WorkflowInstance {
     } finally {
       startExecLock.unlock();
     }
+
     if (isInitializer) {
       runnable
           .get()
           .thenCompose(v ->
-              TaskExecutorHelper.processTaskList(
-                      workflowContext.definition().startTask(),
-                      workflowContext,
-                      Optional.empty(),
-                      workflowContext
-                          .definition()
-                          .inputFilter()
-                          .map(f -> f.apply(workflowContext, null, input))
-                          .orElse(input))
+              WorkflowUtils.cancellingFutureTimeout(
+                      TaskExecutorHelper.processTaskList(
+                          workflowContext.definition().startTask(),
+                          workflowContext,
+                          Optional.empty(),
+                          workflowContext
+                              .definition()
+                              .inputFilter()
+                              .map(f -> f.apply(workflowContext, null, input))
+                              .orElse(input)),
+                      workflowContext.definition().timeout(),
+                      workflowContext)
                   .whenComplete(this::setCompleteDate)
                   .thenApply(this::filterAndValidate)
                   .thenCompose(this::publishCompletionEvents)
@@ -380,6 +384,10 @@ public class WorkflowMutableInstance implements WorkflowInstance {
     if (context.parent().isEmpty()) {
       rootContext.set(context);
     }
+  }
+
+  public TaskContext rootContext() {
+    return rootContext.get();
   }
 
   private WorkflowStatus internalResume() {

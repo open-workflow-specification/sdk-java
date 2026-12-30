@@ -15,12 +15,14 @@
  */
 package cloud.openworkflow.sdk.http.jakarta;
 
+import cloud.openworkflow.sdk.common.CancellableFuture;
 import cloud.openworkflow.sdk.http.WorkflowHttpBodyConverter;
 import cloud.openworkflow.sdk.http.WorkflowHttpHeaders;
 import cloud.openworkflow.sdk.http.WorkflowHttpRequestInfo;
 import cloud.openworkflow.sdk.http.WorkflowHttpResponse;
 import cloud.openworkflow.sdk.http.WorkflowHttpTransport;
 import jakarta.ws.rs.client.Client;
+import jakarta.ws.rs.client.CompletionStageRxInvoker;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.Invocation;
 import jakarta.ws.rs.client.WebTarget;
@@ -84,10 +86,11 @@ public final class JakartaHttpTransport<T> implements WorkflowHttpTransport<T> {
     request.headers().forEach(builder::header);
     requestDecorators.forEach(c -> c.accept(builder));
     Entity<?> entity = converter.request(request);
-    return (entity == null
-            ? builder.rx().method(request.method())
-            : builder.rx().method(request.method(), entity))
-        .toCompletableFuture()
-        .thenApply(response -> new JakartaHttpResponse<>(response, converter));
+    CompletionStageRxInvoker rx = builder.rx();
+    CompletableFuture<Response> future =
+        (entity == null ? rx.method(request.method()) : rx.method(request.method(), entity))
+            .toCompletableFuture();
+    return CancellableFuture.exceptionToAndCancel(
+        future.thenApply(response -> new JakartaHttpResponse<>(response, converter)), future);
   }
 }

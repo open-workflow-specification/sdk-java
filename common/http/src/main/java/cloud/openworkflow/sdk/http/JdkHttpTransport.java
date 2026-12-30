@@ -15,6 +15,7 @@
  */
 package cloud.openworkflow.sdk.http;
 
+import cloud.openworkflow.sdk.common.CancellableFuture;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublisher;
@@ -64,8 +65,9 @@ public final class JdkHttpTransport<T> implements WorkflowHttpTransport<T> {
       builder.timeout(request.timeout());
     }
     request.headers().forEach((name, value) -> builder.setHeader(name, value.toString()));
-    return client
-        .sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray())
-        .thenApply(response -> new JdkHttpResponse<>(response, converter));
+    CompletableFuture<HttpResponse<byte[]>> httpRequest =
+        client.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+    return CancellableFuture.exceptionToCancel(
+        httpRequest.thenApply(response -> new JdkHttpResponse<>(response, converter)), httpRequest);
   }
 }
