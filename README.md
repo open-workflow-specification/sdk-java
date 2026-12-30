@@ -72,14 +72,22 @@ implementation("cloud.openworkflow.sdk:openworkflow-api:RELEASE_VERSION")
 
 ## How to Use 
 
-There are, roughly speaking, two kind of users of this SDK:
+The SDK supports three uses.
 
- * Those ones interested on using the provided runtime reference implementation to execute workflow definitions.
- * Those ones interested on implementing their own runtime using Java.
-  
+* Read and write workflow definitions with the generated Java models.
+* Run workflows with the reference implementation.
+* Use individual execution components in your own workflow engine.
+
 ## Reference implementation
 
 The reference implementation provides a ready-to-use runtime that supports the Open Workflow Specification. It includes a workflow execution engine, validation utilities, and illustrative examples to help you quickly test and deploy your workflows. For details on usage, configuration, and supported features, see [readme](impl/README.md). 
+
+## Reusable execution components
+
+The reference engine and third-party runtimes can use the same A2A implementation.
+Pass resolved parameters to `openworkflow-common-a2a` to discover an agent, send a
+message, or query and cancel tasks. The component returns native A2A Java SDK
+objects. See the [standalone A2A example and lifecycle](common/a2a/README.md).
 
 ## Implementing your own runtime 
 
