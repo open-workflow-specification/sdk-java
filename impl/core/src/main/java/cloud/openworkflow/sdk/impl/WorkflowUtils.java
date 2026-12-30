@@ -15,6 +15,7 @@
  */
 package cloud.openworkflow.sdk.impl;
 
+import cloud.openworkflow.sdk.api.types.DoTimeout;
 import cloud.openworkflow.sdk.api.types.DurationInline;
 import cloud.openworkflow.sdk.api.types.ExportAs;
 import cloud.openworkflow.sdk.api.types.InputFrom;
@@ -31,6 +32,7 @@ import cloud.openworkflow.sdk.api.types.Use;
 import cloud.openworkflow.sdk.api.types.UseAuthentications;
 import cloud.openworkflow.sdk.api.types.Workflow;
 import cloud.openworkflow.sdk.common.ServicePriority;
+import cloud.openworkflow.sdk.impl.WorkflowError.Builder;
 import cloud.openworkflow.sdk.impl.auth.WorkflowAuthProvider;
 import cloud.openworkflow.sdk.impl.expressions.ExpressionDescriptor;
 import cloud.openworkflow.sdk.impl.expressions.ExpressionFactory;
@@ -44,8 +46,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.ServiceLoader;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -243,18 +248,33 @@ public class WorkflowUtils {
     if (timeout == null) {
       return Optional.empty();
     }
-    Timeout timeoutDef = timeout.getTaskTimeoutDefinition();
-    if (timeoutDef == null && timeout.getTaskTimeoutReference() != null) {
+    return getTimeout(
+        appl, workflow, timeout.getTaskTimeoutDefinition(), timeout.getTaskTimeoutReference());
+  }
+
+  public static Optional<WorkflowValueResolver<Duration>> getWorklowTimeout(
+      WorkflowApplication appl, Workflow workflow) {
+    DoTimeout timeout = workflow.getTimeout();
+    if (timeout == null) {
+      return Optional.empty();
+    }
+    return getTimeout(
+        appl, workflow, timeout.getTimeoutDefinition(), timeout.getTimeoutReference());
+  }
+
+  public static Optional<WorkflowValueResolver<Duration>> getTimeout(
+      WorkflowApplication appl, Workflow workflow, Timeout timeoutDef, String timeoutRef) {
+    if (timeoutDef == null && timeoutRef != null) {
       timeoutDef =
           Objects.requireNonNull(
               Objects.requireNonNull(
                       workflow.getUse().getTimeouts(),
                       "Timeout reference "
-                          + timeout.getTaskTimeoutReference()
+                          + timeoutRef
                           + " specified, but use timeout was not defined")
                   .getAdditionalProperties()
-                  .get(timeout.getTaskTimeoutReference()),
-              "Timeout reference " + timeout.getTaskTimeoutReference() + "cannot be found");
+                  .get(timeoutRef),
+              "Timeout reference " + timeoutRef + "cannot be found");
     }
     return Optional.of(WorkflowUtils.fromTimeoutAfter(appl, timeoutDef.getAfter()));
   }
@@ -343,6 +363,61 @@ public class WorkflowUtils {
       Optional<WorkflowError.Builder> errorBuilder, String instance) {
     if (errorBuilder.isPresent()) {
       throw new WorkflowException(errorBuilder.orElseThrow().instance(instance).build());
+    }
+  }
+
+  public static <T> CompletableFuture<T> cancellingFutureTimeout(
+      CompletableFuture<T> originalFuture,
+      Optional<WorkflowValueResolver<Duration>> duration,
+      WorkflowContext workflowContext) {
+    return cancellingFutureTimeout(
+        originalFuture, duration, workflowContext, null, workflowContext.instance().input());
+  }
+
+  public static <T> CompletableFuture<T> cancellingFutureTimeout(
+      CompletableFuture<T> originalFuture,
+      Optional<WorkflowValueResolver<Duration>> duration,
+      WorkflowContext workflowContext,
+      TaskContext taskContext,
+      WorkflowModel model) {
+    long timeout =
+        duration
+            .map(d -> d.apply(workflowContext, taskContext, model))
+            .orElse(Duration.ZERO)
+            .toMillis();
+    return timeout > 0
+        ? originalFuture
+            .orTimeout(timeout, TimeUnit.MILLISECONDS)
+            .whenComplete((v, e) -> cancelIfTimeout(e, workflowContext, taskContext))
+            .exceptionallyCompose(
+                e -> CompletableFuture.failedFuture(timeoutToWorkflow(e, taskContext)))
+        : originalFuture;
+  }
+
+  public static WorkflowException timeoutToWorkflow(
+      TimeoutException timeout, TaskContext taskContext) {
+    Builder builder = WorkflowError.timeout().title(timeout.getMessage());
+    if (taskContext != null) {
+      builder.instance(taskContext.position().jsonPointer());
+    }
+    return new WorkflowException(builder.build(), timeout);
+  }
+
+  private static Throwable timeoutToWorkflow(Throwable ex, TaskContext taskContext) {
+    Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
+    return cause instanceof TimeoutException timeout ? timeoutToWorkflow(timeout, taskContext) : ex;
+  }
+
+  public static void cancelIfTimeout(
+      Throwable e, WorkflowContext workflowContext, TaskContext taskContext) {
+    Throwable realException = e instanceof CompletionException ? e.getCause() : e;
+    if (realException instanceof TimeoutException timeout) {
+      if (taskContext == null) {
+        taskContext = workflowContext.instance().rootContext();
+      }
+      if (taskContext != null) {
+        taskContext.timeout(timeout);
+      }
     }
   }
 }

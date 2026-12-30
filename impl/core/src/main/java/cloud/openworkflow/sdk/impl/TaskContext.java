@@ -17,11 +17,19 @@ package cloud.openworkflow.sdk.impl;
 
 import cloud.openworkflow.sdk.api.types.TaskBase;
 import cloud.openworkflow.sdk.impl.executors.TransitionInfo;
+import cloud.openworkflow.sdk.impl.utils.FutureRunnable;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedCollection;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 
 public class TaskContext implements TaskContextData {
 
@@ -30,15 +38,20 @@ public class TaskContext implements TaskContextData {
   private final WorkflowPosition position;
   private final Instant startedAt;
   private final String taskName;
-  private final Map<String, Object> contextVariables;
+
   private final Optional<TaskContext> parentContext;
   private final Map<String, Object> correlatedValues = new ConcurrentHashMap<String, Object>();
+  private final Map<String, Object> contextVariables;
+
+  private final Collection<FutureRunnable> cancelables = new ArrayList<>();
+  private final Collection<TaskContext> childContexts = new HashSet<>();
 
   private WorkflowModel input;
   private WorkflowModel output;
   private WorkflowModel rawOutput;
   private Instant completedAt;
   private TransitionInfo transition;
+
   private int retryAttempt;
   private int iteration;
   private AuthorizationDescriptor authorization;
@@ -72,10 +85,17 @@ public class TaskContext implements TaskContextData {
     this.input = input;
     this.output = output;
     this.rawOutput = rawOutput;
-    this.retryAttempt =
-        parentContext.map(ctx -> ctx.tryRetryCount.orElse(ctx.retryAttempt())).orElse(0);
-    this.contextVariables =
-        parentContext.map(p -> new HashMap<>(p.contextVariables)).orElseGet(HashMap::new);
+    if (parentContext.isPresent()) {
+      TaskContext parent = parentContext.orElseThrow();
+      this.retryAttempt = parent.tryRetryCount.orElse(parent.retryAttempt());
+      this.contextVariables = new HashMap<>(parent.contextVariables);
+      synchronized (parent.childContexts) {
+        parent.childContexts.add(this);
+      }
+    } else {
+      this.retryAttempt = 0;
+      this.contextVariables = new HashMap<>();
+    }
   }
 
   public void input(WorkflowModel input) {
@@ -202,6 +222,55 @@ public class TaskContext implements TaskContextData {
   @Override
   public int iteration() {
     return iteration;
+  }
+
+  public void addCancelable(FutureRunnable cancelable) {
+    synchronized (cancelables) {
+      cancelables.add(cancelable);
+    }
+  }
+
+  public void addCancelable(CompletableFuture<?> completableFuture) {
+    addCancelable(new FutureRunnable(completableFuture));
+  }
+
+  public void addCancelable(CompletableFuture<?> completableFuture, Runnable runnable) {
+    addCancelable(new FutureRunnable(completableFuture, runnable));
+  }
+
+  private void executeOnChildren(
+      Consumer<TaskContext> childConsumer, Consumer<FutureRunnable> thisConsumer) {
+    SequencedCollection<TaskContext> childContext;
+    synchronized (childContexts) {
+      childContext = new ArrayList<>(childContexts);
+    }
+    childContext.forEach(t -> childConsumer.accept(t));
+    SequencedCollection<FutureRunnable> toCancel;
+    synchronized (cancelables) {
+      toCancel = new ArrayList<>(cancelables);
+      cancelables.clear();
+    }
+    toCancel.forEach(t -> thisConsumer.accept(t));
+  }
+
+  public void cancel() {
+    executeOnChildren(TaskContext::cancel, FutureRunnable::cancel);
+  }
+
+  public void timeout(TimeoutException ex) {
+    executeOnChildren(
+        t -> t.timeout(ex), t -> t.timeout(WorkflowUtils.timeoutToWorkflow(ex, this)));
+  }
+
+  public void clear() {
+    synchronized (cancelables) {
+      cancelables.clear();
+    }
+    parentContext.ifPresent(p -> {
+      synchronized (p.childContexts) {
+        p.childContexts.remove(this);
+      }
+    });
   }
 
   public void iteration(int iteration) {

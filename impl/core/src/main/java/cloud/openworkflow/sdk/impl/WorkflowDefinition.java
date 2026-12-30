@@ -33,6 +33,7 @@ import cloud.openworkflow.sdk.impl.scheduler.ScheduledEventConsumer;
 import cloud.openworkflow.sdk.impl.scheduler.WorkflowScheduler;
 import cloud.openworkflow.sdk.impl.schema.SchemaValidator;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -50,6 +51,7 @@ public class WorkflowDefinition implements AutoCloseable, WorkflowDefinitionData
   private Optional<SchemaValidator> outputSchemaValidator = Optional.empty();
   private Optional<WorkflowFilter> inputFilter = Optional.empty();
   private Optional<WorkflowFilter> outputFilter = Optional.empty();
+  private final Optional<WorkflowValueResolver<Duration>> workflowTimeout;
   private final WorkflowApplication application;
   private final TaskExecutor<?> taskExecutor;
   private final ResourceLoader resourceLoader;
@@ -83,6 +85,8 @@ public class WorkflowDefinition implements AutoCloseable, WorkflowDefinitionData
     this.taskExecutor =
         TaskExecutorHelper.createExecutorList(
             application.positionFactory().get(), workflow.getDo(), this);
+
+    this.workflowTimeout = WorkflowUtils.getWorklowTimeout(application, workflow);
   }
 
   static WorkflowDefinition of(WorkflowApplication application, Workflow workflow) {
@@ -148,6 +152,10 @@ public class WorkflowDefinition implements AutoCloseable, WorkflowDefinitionData
 
   Optional<WorkflowFilter> inputFilter() {
     return inputFilter;
+  }
+
+  Optional<WorkflowValueResolver<Duration>> timeout() {
+    return workflowTimeout;
   }
 
   @Override

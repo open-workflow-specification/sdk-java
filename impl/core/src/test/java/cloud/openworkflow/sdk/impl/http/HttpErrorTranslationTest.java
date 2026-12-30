@@ -16,10 +16,12 @@
 package cloud.openworkflow.sdk.impl.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import cloud.openworkflow.sdk.impl.TaskContext;
+import cloud.openworkflow.sdk.impl.WorkflowException;
 import cloud.openworkflow.sdk.impl.WorkflowPosition;
 import cloud.openworkflow.sdk.types.Errors;
 import java.net.SocketTimeoutException;
@@ -40,8 +42,14 @@ class HttpErrorTranslationTest {
     var failure = new CompletionException("provider buffering failure", null);
     var translated = WorkflowHttpHelper.fromError(failure, task);
     assertThat(translated).hasCause(failure);
-    assertThat(translated.getWorkflowError().status()).isEqualTo(Errors.COMMUNICATION.status());
-    assertThat(translated.getWorkflowError().instance()).isEqualTo("do/0/callApi");
+    assertThat(translated)
+        .asInstanceOf(type(WorkflowException.class))
+        .extracting(p -> p.getWorkflowError().status())
+        .isEqualTo(Errors.COMMUNICATION.status());
+    assertThat(translated)
+        .asInstanceOf(type(WorkflowException.class))
+        .extracting(p -> p.getWorkflowError().instance())
+        .isEqualTo("do/0/callApi");
   }
 
   @Test
@@ -55,10 +63,15 @@ class HttpErrorTranslationTest {
             new TimeoutException("deadline"),
             new SocketTimeoutException("read"),
             new HttpTimeoutException("request"))) {
-      var error =
-          WorkflowHttpHelper.fromError(new CompletionException(cause), task).getWorkflowError();
-      assertThat(error.status()).isEqualTo(Errors.TIMEOUT.status());
-      assertThat(error.instance()).isEqualTo("do/0/callApi");
+      var translated = WorkflowHttpHelper.fromError(new CompletionException(cause), task);
+      assertThat(translated)
+          .asInstanceOf(type(WorkflowException.class))
+          .extracting(p -> p.getWorkflowError().status())
+          .isEqualTo(Errors.TIMEOUT.status());
+      assertThat(translated)
+          .asInstanceOf(type(WorkflowException.class))
+          .extracting(p -> p.getWorkflowError().instance())
+          .isEqualTo("do/0/callApi");
     }
   }
 }

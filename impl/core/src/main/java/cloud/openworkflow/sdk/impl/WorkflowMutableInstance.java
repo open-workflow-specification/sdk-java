@@ -62,8 +62,7 @@ public class WorkflowMutableInstance implements WorkflowInstance {
   private Lock statusLock = new ReentrantLock();
   private Map<CompletableFuture<TaskContext>, TaskContext> suspended;
 
-  private Collection<CompletableFuture<?>> cancelables =
-      Collections.synchronizedList(new ArrayList<>());
+  private AtomicReference<TaskContext> rootContext = new AtomicReference<TaskContext>();
 
   private Collection<CompletableFuture<Boolean>> outOfOrderListeners =
       Collections.synchronizedList(new ArrayList<>());
@@ -117,19 +116,23 @@ public class WorkflowMutableInstance implements WorkflowInstance {
     } finally {
       startExecLock.unlock();
     }
+
     if (isInitializer) {
       runnable
           .get()
           .thenCompose(v ->
-              TaskExecutorHelper.processTaskList(
-                      workflowContext.definition().startTask(),
-                      workflowContext,
-                      Optional.empty(),
-                      workflowContext
-                          .definition()
-                          .inputFilter()
-                          .map(f -> f.apply(workflowContext, null, input))
-                          .orElse(input))
+              WorkflowUtils.cancellingFutureTimeout(
+                      TaskExecutorHelper.processTaskList(
+                          workflowContext.definition().startTask(),
+                          workflowContext,
+                          Optional.empty(),
+                          workflowContext
+                              .definition()
+                              .inputFilter()
+                              .map(f -> f.apply(workflowContext, null, input))
+                              .orElse(input)),
+                      workflowContext.definition().timeout(),
+                      workflowContext)
                   .whenComplete(this::setCompleteDate)
                   .thenApply(this::filterAndValidate)
                   .thenCompose(this::publishCompletionEvents)
@@ -375,6 +378,18 @@ public class WorkflowMutableInstance implements WorkflowInstance {
                     l -> l.onWorkflowResumed(new WorkflowResumedEvent(workflowContext)))));
   }
 
+  public void rootContext(TaskContext context) {
+    // there is big assumption here, there are not more that one parent context active at given
+    // moment of time
+    if (context.parent().isEmpty()) {
+      rootContext.set(context);
+    }
+  }
+
+  public TaskContext rootContext() {
+    return rootContext.get();
+  }
+
   private WorkflowStatus internalResume() {
     WorkflowStatus result;
     try {
@@ -441,31 +456,31 @@ public class WorkflowMutableInstance implements WorkflowInstance {
 
   private CompletableFuture<Boolean> internalCancel() {
     WorkflowStatus prevState;
-    Collection<CompletableFuture<?>> toCancel = null;
     try {
       statusLock.lock();
-      if (TaskExecutorHelper.isActive(status.get())) {
-        toCancel = new ArrayList<>(cancelables);
-        cancelables.clear();
-        prevState = status.getAndSet(WorkflowStatus.CANCELLED);
-      } else {
-        prevState = WorkflowStatus.CANCELLED;
-      }
+      prevState =
+          TaskExecutorHelper.isActive(status.get())
+              ? status.getAndSet(WorkflowStatus.CANCELLED)
+              : WorkflowStatus.CANCELLED;
     } finally {
       statusLock.unlock();
     }
     CompletableFuture<Boolean> result =
         outOfOrder(
-            publishStatusChange(prevState, WorkflowStatus.CANCELLED)
-                .thenCompose(changed ->
-                    publishEvent(
-                        changed,
-                        workflowContext,
-                        l -> l.onWorkflowCancelled(new WorkflowCancelledEvent(workflowContext)))));
-
-    if (prevState != WorkflowStatus.CANCELLED && toCancel != null) {
-      toCancel.forEach(t -> t.cancel(true));
-    }
+                publishStatusChange(prevState, WorkflowStatus.CANCELLED)
+                    .thenCompose(changed ->
+                        publishEvent(
+                            changed,
+                            workflowContext,
+                            l ->
+                                l.onWorkflowCancelled(
+                                    new WorkflowCancelledEvent(workflowContext)))))
+            .thenApply(changed -> {
+              if (changed && rootContext.get() != null) {
+                rootContext.get().cancel();
+              }
+              return changed;
+            });
     return result;
   }
 
@@ -474,25 +489,6 @@ public class WorkflowMutableInstance implements WorkflowInstance {
       outOfOrderListeners.add(future);
     }
     return future;
-  }
-
-  public void addCancelable(CompletableFuture<?> cancelable) {
-    statusLock.lock();
-    if (status.get() == WorkflowStatus.CANCELLED) {
-      statusLock.unlock();
-      cancelable.cancel(true);
-    } else {
-      cancelables.add(cancelable);
-      statusLock.unlock();
-      cancelable.thenAccept(__ -> {
-        try {
-          statusLock.lock();
-          cancelables.remove(cancelable);
-        } finally {
-          statusLock.unlock();
-        }
-      });
-    }
   }
 
   @Override

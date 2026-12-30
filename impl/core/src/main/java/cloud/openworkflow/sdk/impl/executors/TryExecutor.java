@@ -49,7 +49,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 
@@ -214,10 +213,8 @@ public class TryExecutor extends RegularTaskExecutor<TryTask> {
   protected CompletableFuture<WorkflowModel> internalExecute(
       WorkflowContext workflow, TaskContext taskContext) {
     WorkflowModel model = taskContext.input();
-    return cancellingFutureTimeout(
-            doIt(workflow, taskContext, model), overallDuration, workflow, taskContext, model)
-        .exceptionallyCompose(
-            e -> CompletableFuture.failedFuture(timeoutToWorkflow(e, taskContext)));
+    return WorkflowUtils.cancellingFutureTimeout(
+        doIt(workflow, taskContext, model), overallDuration, workflow, taskContext, model);
   }
 
   private CompletableFuture<WorkflowModel> doIt(
@@ -225,7 +222,8 @@ public class TryExecutor extends RegularTaskExecutor<TryTask> {
     retryIntervalExecutor.ifPresent(r -> r.init(workflow, taskContext, model));
     CompletableFuture<WorkflowModel> taskFuture =
         TaskExecutorHelper.processTaskList(taskExecutor, workflow, Optional.of(taskContext), model);
-    return cancellingFutureTimeout(taskFuture, attemptDuration, workflow, taskContext, model)
+    return WorkflowUtils.cancellingFutureTimeout(
+            taskFuture, attemptDuration, workflow, taskContext, model)
         .exceptionallyCompose(e -> handleException(e, workflow, taskContext));
   }
 
@@ -233,7 +231,8 @@ public class TryExecutor extends RegularTaskExecutor<TryTask> {
       Throwable e, WorkflowContext workflow, TaskContext taskContext) {
     return switch (e instanceof CompletionException ? e.getCause() : e) {
       case TimeoutException timeout ->
-          handleException(timeoutToWorkflow(timeout, taskContext), workflow, taskContext);
+          handleException(
+              WorkflowUtils.timeoutToWorkflow(timeout, taskContext), workflow, taskContext);
       case WorkflowException exception -> handleException(exception, workflow, taskContext);
       case null, default -> CompletableFuture.failedFuture(e);
     };
@@ -284,49 +283,6 @@ public class TryExecutor extends RegularTaskExecutor<TryTask> {
       return completable;
     } else {
       return CompletableFuture.failedFuture(exception);
-    }
-  }
-
-  private static WorkflowException timeoutToWorkflow(
-      TimeoutException timeout, TaskContext taskContext) {
-    return new WorkflowException(
-        WorkflowError.timeout()
-            .instance(taskContext.position().jsonPointer())
-            .title(timeout.getMessage())
-            .build(),
-        timeout);
-  }
-
-  private static Throwable timeoutToWorkflow(Throwable ex, TaskContext taskContext) {
-    Throwable cause = ex instanceof CompletionException ? ex.getCause() : ex;
-    return cause instanceof TimeoutException timeout ? timeoutToWorkflow(timeout, taskContext) : ex;
-  }
-
-  private static CompletableFuture<WorkflowModel> cancellingFutureTimeout(
-      CompletableFuture<WorkflowModel> originalFuture,
-      Optional<WorkflowValueResolver<Duration>> duration,
-      WorkflowContext workflowContext,
-      TaskContext taskContext,
-      WorkflowModel model) {
-    long timeout =
-        duration
-            .map(d -> d.apply(workflowContext, taskContext, model))
-            .orElse(Duration.ZERO)
-            .toMillis();
-    return timeout > 0
-        ? originalFuture
-            .copy()
-            .orTimeout(timeout, TimeUnit.MILLISECONDS)
-            .whenComplete((v, e) -> cancelIfTimeout(e, originalFuture))
-        : originalFuture;
-  }
-
-  private static void cancelIfTimeout(Throwable e, CompletableFuture<WorkflowModel> taskFuture) {
-    if (!taskFuture.isDone()) {
-      Throwable realException = e instanceof CompletionException ? e.getCause() : e;
-      if (realException instanceof TimeoutException) {
-        taskFuture.cancel(true);
-      }
     }
   }
 

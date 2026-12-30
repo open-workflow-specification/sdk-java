@@ -30,10 +30,9 @@ import cloud.openworkflow.sdk.impl.TaskContext;
 import cloud.openworkflow.sdk.impl.WorkflowApplication;
 import cloud.openworkflow.sdk.impl.WorkflowContext;
 import cloud.openworkflow.sdk.impl.WorkflowDefinition;
-import cloud.openworkflow.sdk.impl.WorkflowError;
-import cloud.openworkflow.sdk.impl.WorkflowException;
 import cloud.openworkflow.sdk.impl.WorkflowFilter;
 import cloud.openworkflow.sdk.impl.WorkflowModel;
+import cloud.openworkflow.sdk.impl.WorkflowMutableInstance;
 import cloud.openworkflow.sdk.impl.WorkflowMutablePosition;
 import cloud.openworkflow.sdk.impl.WorkflowPosition;
 import cloud.openworkflow.sdk.impl.WorkflowPredicate;
@@ -55,7 +54,6 @@ import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.TimeUnit;
 
 public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskExecutor<T> {
 
@@ -205,7 +203,9 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
   public CompletableFuture<TaskContext> apply(
       WorkflowContext workflowContext, Optional<TaskContext> parentContext, WorkflowModel input) {
     TaskContext taskContext = new TaskContext(input, position, parentContext, taskName, task);
-    workflowContext.instance().restoreContext(workflowContext, taskContext);
+    WorkflowMutableInstance instance = workflowContext.instance();
+    instance.rootContext(taskContext);
+    instance.restoreContext(workflowContext, taskContext);
     CompletableFuture<TaskContext> completable = CompletableFuture.completedFuture(taskContext);
     if (!TaskExecutorHelper.isActive(workflowContext)) {
       return completable;
@@ -236,6 +236,7 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
                     p -> taskContext.input(p.apply(workflowContext, t, t.rawInput())));
                 return t;
               })
+              .thenCompose(workflowContext.instance()::cancelCheck)
               .thenCompose(t -> execute(workflowContext, t))
               .thenCompose(workflowContext.instance()::cancelCheck)
               .thenApply(t -> {
@@ -249,7 +250,12 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
                     s -> validationError(s.validate(workflowContext.context()), t));
                 t.completedAt(Instant.now());
                 return t;
-              })
+              });
+      completable =
+          WorkflowUtils.cancellingFutureTimeout(
+              completable, timeout, workflowContext, taskContext, input);
+      completable =
+          completable
               .thenCompose(t ->
                   publishEvent(
                           workflowContext,
@@ -261,27 +267,12 @@ public abstract class AbstractTaskExecutor<T extends TaskBase> implements TaskEx
                   handleException(
                       workflowContext,
                       taskContext,
-                      e instanceof CompletionException ? e.getCause() : e));
-      if (timeout.isPresent()) {
-        completable =
-            completable
-                .orTimeout(
-                    timeout
-                        .map(t -> t.apply(workflowContext, taskContext, input))
-                        .orElseThrow()
-                        .toMillis(),
-                    TimeUnit.MILLISECONDS)
-                .exceptionallyCompose(e ->
-                    CompletableFuture.failedFuture(
-                        new WorkflowException(
-                            WorkflowError.timeout()
-                                .instance(taskContext.position().jsonPointer())
-                                .build(),
-                            e)));
-      }
+                      e instanceof CompletionException ? e.getCause() : e))
+              .whenComplete((__, ___) -> taskContext.clear());
       return executeNext(completable, workflowContext);
     } else {
       taskContext.transition(getSkipTransition());
+      taskContext.clear();
       return executeNext(completable, workflowContext);
     }
   }
