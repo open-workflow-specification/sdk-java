@@ -66,7 +66,7 @@ class AsyncApiMessageCollector {
         .map(resolver -> resolver.apply(workflowContext, taskContext, input))
         .ifPresent(this::finishAfter);
     AsyncApiSubscriptionHandle handle = provider.subscribe(channelInfo, this::onMessage);
-    workflowContext.instance().addCancelable(result);
+    taskContext.addCancelable(result);
     handle
         .closed()
         .whenComplete((__, ex) -> {
@@ -123,7 +123,9 @@ class AsyncApiMessageCollector {
       return CompletableFuture.completedFuture(true);
     }
     TaskContext iteration = iterationContext();
-    return iterate(iteration, model).thenApply(item -> add(iteration, item));
+    return iterate(iteration, model)
+        .thenApply(item -> add(iteration, item))
+        .whenComplete((__, ___) -> iteration.clear());
   }
 
   // An iteration may still be running after the task is completed, so it must not alter its context

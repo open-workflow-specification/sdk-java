@@ -1,0 +1,18 @@
+document:
+  dsl: '1.0.0'
+  namespace: test
+  name: asyncapi-subscribe-task-timeout
+  version: '0.1.0'
+do:
+  - subscribeToChatInbox:
+      call: asyncapi
+      with:
+        document:
+          endpoint: http://spec-server/asyncapi.yaml
+        operation: chatInbox
+        subscription:
+          consume:
+            amount: 1
+      timeout:
+        after:
+          milliseconds: 500

@@ -346,6 +346,16 @@ public class AsyncAPITest {
   }
 
   @Test
+  void testTaskTimeoutUnsubscribes() throws Exception {
+    CompletableFuture<WorkflowModel> execution = start("asyncapi-subscribe-task-timeout");
+
+    assertThatThrownBy(() -> execution.get(5, TimeUnit.SECONDS))
+        .hasCauseInstanceOf(WorkflowException.class)
+        .hasMessageContaining("timeout");
+    await().untilAsserted(() -> assertThat(channelProvider.lastSubscription()).isCompleted());
+  }
+
+  @Test
   void testLateIterationDoesNotAlterCompletedTask() throws Exception {
     AtomicReference<TaskContextData> task = new AtomicReference<>();
     channelProvider.preloadMessages("chat/inbox", List.of(message("Late")));
