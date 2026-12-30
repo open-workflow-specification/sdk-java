@@ -9,7 +9,7 @@
     <name>Open Workflow :: Impl</name>
     <packaging>pom</packaging>
     <properties>
-        <version.com.h2database>2.5.252</version.com.h2database>
+        <version.com.h2database>2.6.260</version.com.h2database>
         <version.com.github.f4b6a3>5.2.4</version.com.github.f4b6a3>
         <version.net.thisptr>2.0.0-alpha2</version.net.thisptr>
         <version.com.cronutils>9.2.1</version.com.cronutils>
