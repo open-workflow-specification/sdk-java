@@ -20,6 +20,7 @@ import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelInfo;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiChannelProvider;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiMessageHandler;
 import cloud.openworkflow.sdk.impl.executors.asyncapi.AsyncApiSubscriptionHandle;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,7 +60,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
  */
 public final class KafkaChannelProvider implements AsyncApiChannelProvider {
 
-  private static final long CLOSE_TIMEOUT_SECONDS = 5;
+  private static final Duration DEFAULT_CLOSE_TIMEOUT = Duration.ofSeconds(5);
 
   private final Map<String, Object> clientProperties;
   private final KafkaClientFactory clientFactory;
@@ -67,6 +68,7 @@ public final class KafkaChannelProvider implements AsyncApiChannelProvider {
   private final Set<KafkaSubscription> subscriptions = ConcurrentHashMap.newKeySet();
   private final ExecutorService executor;
   private final boolean ownsExecutor;
+  private final long closeTimeoutMillis;
   private boolean closed;
 
   public KafkaChannelProvider() {
@@ -83,6 +85,7 @@ public final class KafkaChannelProvider implements AsyncApiChannelProvider {
   private KafkaChannelProvider(Builder builder) {
     this.clientProperties = builder.clientProperties;
     this.clientFactory = builder.clientFactory;
+    this.closeTimeoutMillis = builder.closeTimeout.toMillis();
     this.ownsExecutor = builder.executor == null;
     this.executor =
         ownsExecutor
@@ -99,6 +102,7 @@ public final class KafkaChannelProvider implements AsyncApiChannelProvider {
     private Map<String, Object> clientProperties = Map.of();
     private KafkaClientFactory clientFactory = new KafkaClientFactory() {};
     private ExecutorService executor;
+    private Duration closeTimeout = DEFAULT_CLOSE_TIMEOUT;
 
     private Builder() {}
 
@@ -131,6 +135,23 @@ public final class KafkaChannelProvider implements AsyncApiChannelProvider {
      */
     public Builder withExecutor(ExecutorService executor) {
       this.executor = Objects.requireNonNull(executor);
+      return this;
+    }
+
+    /**
+     * Sets how long {@link KafkaChannelProvider#close()} waits for the active subscriptions to
+     * finish, 5 seconds by default. Those still running after that keep closing in the background.
+     * It does not limit the time needed to close the producers.
+     *
+     * @param closeTimeout the maximum time to wait, zero to not wait
+     * @return this builder
+     * @throws IllegalArgumentException if the timeout is negative
+     */
+    public Builder withCloseTimeout(Duration closeTimeout) {
+      if (closeTimeout.isNegative()) {
+        throw new IllegalArgumentException("Close timeout must not be negative: " + closeTimeout);
+      }
+      this.closeTimeout = closeTimeout;
       return this;
     }
 
@@ -208,7 +229,7 @@ public final class KafkaChannelProvider implements AsyncApiChannelProvider {
         active.stream().map(KafkaSubscription::closed).toArray(CompletableFuture[]::new);
     CompletableFuture.allOf(closing)
         .exceptionally(ex -> null)
-        .completeOnTimeout(null, CLOSE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .completeOnTimeout(null, closeTimeoutMillis, TimeUnit.MILLISECONDS)
         .join();
     if (ownsExecutor) {
       executor.shutdown();

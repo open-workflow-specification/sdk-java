@@ -35,6 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.MockConsumer;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.clients.producer.MockProducer;
@@ -134,16 +135,64 @@ class KafkaChannelProviderCloseTest {
     busy.countDown();
   }
 
+  @Test
+  void closeWaitsForSubscriptionsUpToTheConfiguredTimeout() throws Exception {
+    CountDownLatch polling = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    MockConsumer<byte[], byte[]> stuck =
+        new MockConsumer<>(OffsetResetStrategy.EARLIEST) {
+          @Override
+          public ConsumerRecords<byte[], byte[]> poll(Duration timeout) {
+            polling.countDown();
+            await(release);
+            return ConsumerRecords.empty();
+          }
+        };
+    KafkaChannelProvider impatient =
+        KafkaChannelProvider.builder()
+            .withExecutor(executor)
+            .withCloseTimeout(Duration.ofMillis(100))
+            .withClientFactory(
+                new KafkaClientFactory() {
+                  @Override
+                  public Consumer<byte[], byte[]> consumer(
+                      AsyncApiChannelInfo info, Map<String, Object> config) {
+                    return stuck;
+                  }
+                })
+            .build();
+    AsyncApiSubscriptionHandle subscription =
+        impatient.subscribe(INFO, __ -> CompletableFuture.completedFuture(true));
+    assertThat(polling.await(5, TimeUnit.SECONDS)).isTrue();
+
+    assertTimeout(Duration.ofSeconds(2), impatient::close);
+
+    assertThat(subscription.closed()).isNotDone();
+    release.countDown();
+    assertThat(subscription.closed()).succeedsWithin(Duration.ofSeconds(5));
+    assertThat(stuck.closed()).isTrue();
+  }
+
+  @Test
+  void negativeCloseTimeoutIsRejected() {
+    KafkaChannelProvider.Builder builder = KafkaChannelProvider.builder();
+
+    assertThatThrownBy(() -> builder.withCloseTimeout(Duration.ofSeconds(-1)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
   private CountDownLatch blockExecutor() {
     CountDownLatch busy = new CountDownLatch(1);
-    executor.execute(() -> {
-      try {
-        busy.await();
-      } catch (InterruptedException ex) {
-        Thread.currentThread().interrupt();
-      }
-    });
+    executor.execute(() -> await(busy));
     return busy;
+  }
+
+  private static void await(CountDownLatch latch) {
+    try {
+      latch.await();
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   @Test

@@ -136,15 +136,18 @@ Several providers can be registered together. The one that supports the protocol
 AsyncApiChannelProviders providers = AsyncApiChannelProviders.of(kafka, custom);
 ```
 
-To control how Kafka clients are created, or the threads being used, build the provider with a `KafkaClientFactory` and an `ExecutorService`:
+To control how Kafka clients are created, the threads being used, or how long to wait for subscriptions on close, use the builder:
 
 ```java
 KafkaChannelProvider.builder()
     .withClientProperties(properties)
     .withClientFactory(factory)
     .withExecutor(executor)
+    .withCloseTimeout(Duration.ofSeconds(10))
     .build();
 ```
+
+`withCloseTimeout` limits how long `close()` waits for the active subscriptions to finish, 5 seconds by default.
 
 The client properties accept any Kafka client property. Connections are not encrypted by default: to use TLS, set `security.protocol` to `SSL`, or to `SASL_SSL` if the call has authentication. If they are not configured, the `group.id` and `client.id` of consumers are taken from the [Kafka operation binding](https://github.com/asyncapi/bindings/blob/master/kafka/README.md#operation) of the AsyncAPI document, as long as it allows a single value; the binding does not affect producers. The `topic` of the channel binding is also honored, as well as the `key` of the message binding when the operation has a single message.
 
